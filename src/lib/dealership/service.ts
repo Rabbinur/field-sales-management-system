@@ -292,7 +292,7 @@ export class DealershipService {
         {
           $addToSet: { allowedDealershipIds: createdDoc.dealershipId },
         },
-        { new: true }
+        { returnDocument: "after" }
       );
 
       if (!updateResult) {
@@ -599,7 +599,7 @@ export class DealershipService {
         },
         $inc: { attemptCount: 1 },
       },
-      { new: true }
+      { returnDocument: "after" }
     );
 
     // 3. If atomic claim could not be acquired, inspect existing state safely
@@ -697,7 +697,7 @@ export class DealershipService {
               resolvedAt: new Date(),
             },
           },
-          { new: true }
+          { returnDocument: "after" }
         );
 
         if (!updatedDoc || updatedDoc.cleanupStatus !== "RESOLVED") {
