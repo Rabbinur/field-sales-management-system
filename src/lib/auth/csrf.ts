@@ -12,7 +12,7 @@ export function validateCsrfOrigin(req: NextRequest): boolean {
 
   const originHeader = req.headers.get("origin");
   const refererHeader = req.headers.get("referer");
-  const hostHeader = req.headers.get("host");
+  const hostHeader = req.headers.get("host") || req.nextUrl?.host;
 
   if (!hostHeader) {
     return false;

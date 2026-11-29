@@ -25,6 +25,7 @@ describe("Real Tenant-Isolation API Route Tests (/api/dealerships/[id]/summary)"
     membership: {
       id: "mem-tenant-test",
       role,
+      businessId: "mother-company-corp",
       dealershipId,
       allowedDealershipIds,
       permissions,

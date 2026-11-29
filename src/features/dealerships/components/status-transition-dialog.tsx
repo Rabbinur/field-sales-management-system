@@ -41,8 +41,8 @@ export function StatusTransitionDialog({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!reason.trim() || reason.trim().length < 3) {
-      setErrorMessage("A valid audit reason of at least 3 characters is mandatory.");
+    if (!reason.trim() || reason.trim().length < 5) {
+      setErrorMessage("A valid audit reason of at least 5 characters is mandatory.");
       return;
     }
     setErrorMessage(null);
@@ -148,7 +148,7 @@ export function StatusTransitionDialog({
             <textarea
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              placeholder="Provide a justified reason for this governance state change (min 3 characters)..."
+              placeholder="Provide a justified reason for this governance state change (min 5 characters)..."
               required
               rows={3}
               disabled={isSubmitting}

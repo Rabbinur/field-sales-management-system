@@ -6,20 +6,27 @@ import { validateCsrfOrigin } from "@/lib/auth/csrf";
 import { AuthError } from "@/lib/auth/errors";
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
     const auth = await getAuthContext();
     if (!auth) {
       return NextResponse.json(
-        { success: false, error: "Authentication required" },
+        { success: false, error: "Authentication required", code: "UNAUTHORIZED" },
         { status: 401 }
       );
     }
 
-    const { id: dealershipId } = await context.params;
-    const dealership = await DealershipService.getDealershipById(auth, dealershipId);
+    const { id } = await context.params;
+    if (!id || typeof id !== "string" || !id.trim()) {
+      return NextResponse.json(
+        { success: false, error: "Invalid dealership ID parameter.", code: "VALIDATION_ERROR" },
+        { status: 400 }
+      );
+    }
+
+    const dealership = await DealershipService.getDealershipById(auth, id.trim());
 
     return NextResponse.json({
       success: true,
@@ -33,9 +40,13 @@ export async function GET(
         { status: error.statusCode }
       );
     }
-    console.error("Get dealership API error:", error);
+    console.error("Get dealership API internal error:", error);
     return NextResponse.json(
-      { success: false, error: "Internal server error" },
+      {
+        success: false,
+        error: "An internal server error occurred while retrieving dealership details.",
+        code: "INTERNAL_ERROR",
+      },
       { status: 500 }
     );
   }
@@ -49,7 +60,7 @@ export async function PUT(
     // 1. CSRF Protection
     if (!validateCsrfOrigin(req)) {
       return NextResponse.json(
-        { success: false, error: "Cross-site request blocked." },
+        { success: false, error: "Cross-site request blocked.", code: "CSRF_ERROR" },
         { status: 403 }
       );
     }
@@ -58,31 +69,48 @@ export async function PUT(
     const auth = await getAuthContext();
     if (!auth) {
       return NextResponse.json(
-        { success: false, error: "Authentication required" },
+        { success: false, error: "Authentication required", code: "UNAUTHORIZED" },
         { status: 401 }
       );
     }
 
     const { id: dealershipId } = await context.params;
+    if (!dealershipId || typeof dealershipId !== "string" || !dealershipId.trim()) {
+      return NextResponse.json(
+        { success: false, error: "Invalid dealership ID parameter.", code: "VALIDATION_ERROR" },
+        { status: 400 }
+      );
+    }
 
-    // 3. Zod validation
-    const body = await req.json();
+    // 3. Safe JSON parsing (malformed JSON defense)
+    let body: any;
+    try {
+      body = await req.json();
+    } catch {
+      return NextResponse.json(
+        { success: false, error: "Malformed JSON payload in request body.", code: "MALFORMED_JSON" },
+        { status: 400 }
+      );
+    }
+
+    // 4. Strict Zod validation (mass-assignment and empty payload defense)
     const parseResult = updateDealershipSchema.safeParse(body);
     if (!parseResult.success) {
       return NextResponse.json(
         {
           success: false,
-          error: "Validation failed",
+          error: "Dealership update validation failed.",
           details: parseResult.error.flatten().fieldErrors,
+          code: "VALIDATION_ERROR",
         },
         { status: 400 }
       );
     }
 
-    // 4. Update via domain service
+    // 5. Update via domain service
     const dealership = await DealershipService.updateDealership(
       auth,
-      dealershipId,
+      dealershipId.trim(),
       parseResult.data
     );
 
@@ -98,10 +126,14 @@ export async function PUT(
         { status: error.statusCode }
       );
     }
-    console.error("Update dealership API error:", error);
+    console.error("Update dealership API internal error:", error);
     return NextResponse.json(
-      { success: false, error: "Internal server error" },
-      { status: 500 }
+      {
+        success: false,
+        error: error.message || "An internal error occurred while updating the dealership.",
+        code: "INTERNAL_ERROR",
+      },
+      { status: error.statusCode || 500 }
     );
   }
 }

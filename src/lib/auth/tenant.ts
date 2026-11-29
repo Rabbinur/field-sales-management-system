@@ -2,18 +2,21 @@ import { AuthContext } from "@/types/auth";
 import { ForbiddenError } from "./errors";
 
 export interface TenantScope {
+  businessId: string;
   dealershipFilter: string | { $in: string[] };
 }
 
 /**
  * Resolves authoritative dealership tenant scope for database queries.
  *
- * GUARANTEES:
- * - Client-provided `dealershipId` is NEVER trusted for DEALERSHIP_ADMIN or SR.
+ * STRICT TENANT ISOLATION GUARANTEES:
+ * - Reject any missing or invalid business context (no silent fallbacks).
+ * - Enforce that queries are bound to the actor's authoritative businessId (organizationId).
+ * - Client-provided `dealershipId` or `businessId` is NEVER trusted for DEALERSHIP_ADMIN or SR.
  * - SR is locked to their server-resolved assigned dealership.
  * - DEALERSHIP_ADMIN is locked to their assigned dealership.
- * - MOTHER_COMPANY_ADMIN can only query within their allowedDealershipIds.
- * - SOFTWARE_SUPER_ADMIN cannot query commercial tenant data without explicit permission.
+ * - MOTHER_COMPANY_ADMIN can only query within their allowedDealershipIds and business scope.
+ * - SOFTWARE_SUPER_ADMIN cannot query commercial tenant data without explicit diagnostic permission.
  */
 export function resolveTenantScope(
   auth: AuthContext,
@@ -22,15 +25,33 @@ export function resolveTenantScope(
   switch (auth.role) {
     case "DEALERSHIP_ADMIN":
     case "SALES_REPRESENTATIVE": {
+      const businessId = auth.membership.businessId;
+      if (!businessId || typeof businessId !== "string" || businessId.trim().length === 0) {
+        throw new ForbiddenError(
+          "User membership is missing an authoritative organization/businessId."
+        );
+      }
+
       // Completely ignore any client-supplied dealership ID
       const assignedId = auth.membership.dealershipId;
-      if (!assignedId) {
+      if (!assignedId || typeof assignedId !== "string" || assignedId.trim().length === 0) {
         throw new ForbiddenError("User is not assigned to an active dealership.");
       }
-      return { dealershipFilter: assignedId };
+
+      return {
+        businessId: businessId.trim(),
+        dealershipFilter: assignedId.trim(),
+      };
     }
 
     case "MOTHER_COMPANY_ADMIN": {
+      const businessId = auth.membership.businessId;
+      if (!businessId || typeof businessId !== "string" || businessId.trim().length === 0) {
+        throw new ForbiddenError(
+          "Mother Company Admin membership is missing an authoritative organization/businessId."
+        );
+      }
+
       const allowed = auth.membership.allowedDealershipIds || [];
       if (allowed.length === 0) {
         throw new ForbiddenError(
@@ -45,11 +66,17 @@ export function resolveTenantScope(
             `Unauthorized access to dealership '${clientRequestedDealershipId}'.`
           );
         }
-        return { dealershipFilter: clientRequestedDealershipId };
+        return {
+          businessId: businessId.trim(),
+          dealershipFilter: clientRequestedDealershipId.trim(),
+        };
       }
 
-      // Otherwise, filter by all allowed dealerships
-      return { dealershipFilter: { $in: allowed } };
+      // Otherwise, filter by all allowed dealerships within their organization
+      return {
+        businessId: businessId.trim(),
+        dealershipFilter: { $in: allowed },
+      };
     }
 
     case "SOFTWARE_SUPER_ADMIN": {
@@ -60,10 +87,23 @@ export function resolveTenantScope(
         );
       }
 
-      if (clientRequestedDealershipId && clientRequestedDealershipId !== "all") {
-        return { dealershipFilter: clientRequestedDealershipId };
+      const businessId = auth.membership.businessId;
+      if (!businessId) {
+        throw new ForbiddenError(
+          "Super Admin diagnostics requires an authoritative target business scope."
+        );
       }
-      return { dealershipFilter: { $in: [] } };
+
+      if (clientRequestedDealershipId && clientRequestedDealershipId !== "all") {
+        return {
+          businessId,
+          dealershipFilter: clientRequestedDealershipId,
+        };
+      }
+      return {
+        businessId,
+        dealershipFilter: { $in: [] },
+      };
     }
 
     default:

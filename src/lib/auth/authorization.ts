@@ -49,8 +49,17 @@ export function requireDealershipAccess(
   auth: AuthContext,
   targetDealershipId: string
 ): void {
-  if (!targetDealershipId) {
+  if (!targetDealershipId || typeof targetDealershipId !== "string" || targetDealershipId.trim().length === 0) {
     throw new ForbiddenError("Target dealership ID is required for access validation.");
+  }
+
+  // Reject missing business context for tenant-bound roles
+  if (auth.role !== "SOFTWARE_SUPER_ADMIN") {
+    if (!auth.membership.businessId || typeof auth.membership.businessId !== "string" || auth.membership.businessId.trim().length === 0) {
+      throw new ForbiddenError(
+        "User membership is missing an authoritative organization/businessId."
+      );
+    }
   }
 
   switch (auth.role) {

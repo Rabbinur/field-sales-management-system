@@ -1,5 +1,6 @@
+import crypto from "crypto";
 import { connectToDatabase } from "@/lib/db/mongodb";
-import { Dealership, Membership } from "@/models";
+import { Dealership, Membership, Organization } from "@/models";
 import { AuthContext } from "@/types/auth";
 import {
   CreateDealershipInput,
@@ -7,6 +8,7 @@ import {
   ChangeDealershipStatusInput,
   DealershipPaginationResult,
   IDealership,
+  DealershipStatus,
 } from "@/types/dealership";
 import {
   requireRole,
@@ -28,11 +30,13 @@ export interface ListDealershipsOptions {
 
 /**
  * Dealership Domain Service
- * Encapsulates domain logic, tenant scoping, lifecycle transitions, and data integrity.
+ * Encapsulates domain logic, multi-tenant isolation, organization governance,
+ * lifecycle state machines, and data integrity.
  */
 export class DealershipService {
   /**
    * List authorized dealerships with server-side pagination, search, and filtering.
+   * Bound strictly to the actor's authoritative businessId and authorized dealership IDs.
    */
   public static async listDealerships(
     auth: AuthContext,
@@ -47,20 +51,22 @@ export class DealershipService {
     const limit = Math.min(50, Math.max(1, Number(options.limit) || 10));
     const skip = (page - 1) * limit;
 
-    // 2. Build MongoDB query
+    // 2. Build multi-tenant MongoDB query
     const query: Record<string, any> = {
+      businessId: scope.businessId,
       dealershipId: scope.dealershipFilter,
     };
 
-    // Filter by status if requested and valid
-    if (
-      options.status &&
-      ["ACTIVE", "INACTIVE", "SUSPENDED"].includes(options.status.toUpperCase())
-    ) {
-      query.status = options.status.toUpperCase();
+    // Filter by status if requested
+    if (options.status) {
+      const upperStatus = options.status.toUpperCase();
+      if (!["ACTIVE", "INACTIVE", "SUSPENDED"].includes(upperStatus)) {
+        throw new ForbiddenError(`Invalid status filter '${options.status}'.`);
+      }
+      query.status = upperStatus;
     }
 
-    // Search by name, code, or city (case-insensitive)
+    // Search by name, code, city, or region (sanitized against ReDoS / regex injection)
     if (options.search && options.search.trim().length > 0) {
       const sanitized = options.search.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       query.$or = [
@@ -99,7 +105,7 @@ export class DealershipService {
   }
 
   /**
-   * Get dealership details by unique ID with tenant isolation verification.
+   * Get dealership details by unique ID with strict tenant isolation verification.
    */
   public static async getDealershipById(
     auth: AuthContext,
@@ -108,11 +114,25 @@ export class DealershipService {
     // 1. Enforce tenant boundary (Fail fast)
     requireDealershipAccess(auth, dealershipId);
 
+    const businessId = auth.membership.businessId;
+    if (!businessId || typeof businessId !== "string" || !businessId.trim()) {
+      throw new ForbiddenError(
+        "User membership is missing an authoritative organization/businessId."
+      );
+    }
+
     await connectToDatabase();
 
-    const dealership = await Dealership.findOne({ dealershipId }).lean();
+    // Query must be scoped to both businessId and dealershipId
+    const dealership = await Dealership.findOne({
+      businessId: businessId.trim(),
+      dealershipId,
+    }).lean();
+
     if (!dealership) {
-      throw new NotFoundError(`Dealership with ID '${dealershipId}' not found.`);
+      throw new NotFoundError(
+        `Dealership with ID '${dealershipId}' not found in your organization.`
+      );
     }
 
     return {
@@ -123,7 +143,11 @@ export class DealershipService {
 
   /**
    * Create a new dealership.
-   * Restricted to MOTHER_COMPANY_ADMIN with valid organizational scope.
+   * - Restricted strictly to MOTHER_COMPANY_ADMIN.
+   * - Verifies that the referenced organization exists and is ACTIVE.
+   * - Derives businessId authoritatively from session membership (NEVER falls back).
+   * - Generates cryptographically collision-safe dealership IDs.
+   * - Appends new hub to creator's allowlist with safe compensation on failure.
    */
   public static async createDealership(
     auth: AuthContext,
@@ -132,63 +156,148 @@ export class DealershipService {
     // 1. Role validation (Fail fast): Only Mother Company Admin can register new dealerships
     requireRole(auth, ["MOTHER_COMPANY_ADMIN"]);
 
+    // 2. Authoritative organization context verification (Zero hardcoded fallbacks)
+    const businessId = auth.membership.businessId;
+    if (!businessId || typeof businessId !== "string" || !businessId.trim()) {
+      throw new ForbiddenError(
+        "Mother Company Admin membership is missing an authoritative organization/businessId."
+      );
+    }
+    const cleanBusinessId = businessId.trim();
+
     await connectToDatabase();
 
-    // 2. Validate code uniqueness
-    const normalizedCode = input.code.trim().toUpperCase();
-    const existingByCode = await Dealership.findOne({ code: normalizedCode });
-    if (existingByCode) {
-      throw new ConflictError(
-        `A dealership with code '${normalizedCode}' already exists.`
+    // 3. Organization Integrity: Verify organization exists and is ACTIVE in database
+    const orgDoc = await Organization.findOne({
+      organizationId: cleanBusinessId,
+    }).lean();
+
+    if (!orgDoc) {
+      throw new NotFoundError(
+        `Referenced organization '${cleanBusinessId}' does not exist.`
       );
     }
 
-    // 3. Generate deterministic, unique dealershipId
-    const baseSlug = normalizedCode.toLowerCase().replace(/[^a-z0-9]/g, "-");
-    let dealershipId = `dlr-${baseSlug}`;
-
-    // Verify dealershipId collision
-    const existingById = await Dealership.findOne({ dealershipId });
-    if (existingById) {
-      dealershipId = `dlr-${baseSlug}-${Date.now().toString().slice(-4)}`;
+    if (orgDoc.status !== "ACTIVE") {
+      throw new ForbiddenError(
+        `Organization '${cleanBusinessId}' is currently inactive. Dealership registration is blocked.`
+      );
     }
 
-    // 4. Derive authoritative businessId from authenticated session
-    // NEVER trust client-provided organization/businessId
-    const businessId = auth.membership.businessId || "mother-company-corp";
-
-    // 5. Create Dealership
-    const newDealership = await Dealership.create({
-      dealershipId,
-      name: input.name.trim(),
-      legalName: input.legalName?.trim(),
+    // 4. Validate code uniqueness within the organization
+    const normalizedCode = input.code.trim().toUpperCase();
+    const existingByCode = await Dealership.findOne({
+      businessId: cleanBusinessId,
       code: normalizedCode,
-      businessId,
-      erpDealershipCode: input.erpDealershipCode?.trim(),
-      contactPerson: input.contactPerson.trim(),
-      phone: input.phone.trim(),
-      email: input.email.trim().toLowerCase(),
-      address: input.address.trim(),
-      city: input.city.trim(),
-      district: input.district.trim(),
-      region: input.region.trim(),
-      status: "ACTIVE",
-      createdBy: auth.user.id,
-      updatedBy: auth.user.id,
-      metadata: {
-        creatorRole: auth.role,
-        creationTimestamp: new Date().toISOString(),
-      },
-    });
+    }).lean();
 
-    // 6. Automatically add new dealershipId to creator's membership allowlist
-    await Membership.findByIdAndUpdate(auth.membership.id, {
-      $addToSet: { allowedDealershipIds: dealershipId },
-    });
+    if (existingByCode) {
+      throw new ConflictError(
+        `A dealership with code '${normalizedCode}' already exists in organization '${cleanBusinessId}'.`
+      );
+    }
+
+    // 5. Collision-Safe ID Generation with Cryptographic Randomness and Bounded Retries
+    const baseSlug = normalizedCode.toLowerCase().replace(/[^a-z0-9]/g, "-");
+    const maxRetries = 3;
+    let createdDoc: any = null;
+
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      const cryptoSuffix = crypto.randomUUID().slice(0, 8);
+      const dealershipId = `dlr-${baseSlug}-${cryptoSuffix}`;
+
+      try {
+        createdDoc = await Dealership.create({
+          dealershipId,
+          name: input.name.trim(),
+          legalName: input.legalName?.trim(),
+          code: normalizedCode,
+          businessId: cleanBusinessId,
+          erpDealershipCode: input.erpDealershipCode?.trim(),
+          contactPerson: input.contactPerson.trim(),
+          phone: input.phone.trim(),
+          email: input.email.trim().toLowerCase(),
+          address: input.address.trim(),
+          city: input.city.trim(),
+          district: input.district.trim(),
+          region: input.region.trim(),
+          status: "ACTIVE",
+          createdBy: auth.user.id,
+          updatedBy: auth.user.id,
+          metadata: {
+            creatorRole: auth.role,
+            creationTimestamp: new Date().toISOString(),
+            statusHistory: [
+              {
+                from: "INITIAL",
+                to: "ACTIVE",
+                changedBy: auth.user.id,
+                changedAt: new Date().toISOString(),
+                reason: "Initial dealership provisioning",
+              },
+            ],
+          },
+        });
+        break; // Successfully created
+      } catch (err: any) {
+        // If error is duplicate key on dealershipId (11000), retry with new UUID
+        if (err.code === 11000 && attempt < maxRetries) {
+          // If collision was on code, fail immediately
+          if (err.keyPattern?.code) {
+            throw new ConflictError(
+              `A dealership with code '${normalizedCode}' already exists.`
+            );
+          }
+          continue;
+        }
+        if (err.code === 11000) {
+          throw new ConflictError(
+            `Database conflict creating dealership. Code '${normalizedCode}' or ID already registered.`
+          );
+        }
+        throw err;
+      }
+    }
+
+    if (!createdDoc) {
+      throw new ConflictError("Failed to provision dealership after collision retries.");
+    }
+
+    // 6. Membership Allowlist Safety with durable compensation
+    // Add new dealershipId to creator's membership allowlist within same business scope
+    try {
+      const updateResult = await Membership.findOneAndUpdate(
+        {
+          _id: auth.membership.id,
+          businessId: cleanBusinessId, // Ensure creator's membership belongs to same business
+        },
+        {
+          $addToSet: { allowedDealershipIds: createdDoc.dealershipId },
+        },
+        { new: true }
+      );
+
+      if (!updateResult) {
+        throw new Error("Creator membership not found or business scope mismatch.");
+      }
+    } catch (membershipError) {
+      // Safe Compensation: Delete the newly created dealership record to prevent orphans
+      console.error(
+        "Membership allowlist update failed. Executing compensation rollback for dealership:",
+        createdDoc.dealershipId,
+        membershipError
+      );
+      await Dealership.deleteOne({ _id: createdDoc._id }).catch((cleanupErr) => {
+        console.error("Critical cleanup error during dealership rollback:", cleanupErr);
+      });
+      throw new Error(
+        "Failed to update creator membership allowlist. Dealership creation was safely rolled back."
+      );
+    }
 
     return {
-      ...newDealership.toObject(),
-      _id: newDealership._id.toString(),
+      ...createdDoc.toObject(),
+      _id: createdDoc._id.toString(),
     } as IDealership;
   }
 
@@ -196,6 +305,7 @@ export class DealershipService {
    * Edit dealership details.
    * - MOTHER_COMPANY_ADMIN: Can update full profile (cannot change businessId or dealershipId).
    * - DEALERSHIP_ADMIN: Can update only contact info for their own dealership.
+   * - Enforces immutability of tenancy ownership and code.
    */
   public static async updateDealership(
     auth: AuthContext,
@@ -208,11 +318,25 @@ export class DealershipService {
       throw new ForbiddenError("Your role is not authorized to edit dealerships.");
     }
 
+    const businessId = auth.membership.businessId;
+    if (!businessId || typeof businessId !== "string" || !businessId.trim()) {
+      throw new ForbiddenError(
+        "User membership is missing an authoritative organization/businessId."
+      );
+    }
+
     await connectToDatabase();
 
-    const dealership = await Dealership.findOne({ dealershipId });
+    // Query scoped to both businessId and dealershipId
+    const dealership = await Dealership.findOne({
+      businessId: businessId.trim(),
+      dealershipId,
+    });
+
     if (!dealership) {
-      throw new NotFoundError(`Dealership with ID '${dealershipId}' not found.`);
+      throw new NotFoundError(
+        `Dealership with ID '${dealershipId}' not found in your organization.`
+      );
     }
 
     // 2. Role-specific field authorization
@@ -226,7 +350,7 @@ export class DealershipService {
       if (input.district !== undefined) dealership.district = input.district.trim();
       if (input.region !== undefined) dealership.region = input.region.trim();
     } else if (auth.role === "MOTHER_COMPANY_ADMIN") {
-      // Mother Company Admin can update all profile fields
+      // Mother Company Admin can update profile fields (never businessId, dealershipId, or code)
       if (input.name !== undefined) dealership.name = input.name.trim();
       if (input.legalName !== undefined) dealership.legalName = input.legalName?.trim();
       if (input.contactPerson !== undefined) dealership.contactPerson = input.contactPerson.trim();
@@ -237,8 +361,6 @@ export class DealershipService {
       if (input.district !== undefined) dealership.district = input.district.trim();
       if (input.region !== undefined) dealership.region = input.region.trim();
       if (input.erpDealershipCode !== undefined) dealership.erpDealershipCode = input.erpDealershipCode?.trim();
-    } else {
-      throw new ForbiddenError("Your role is not authorized to edit dealerships.");
     }
 
     dealership.updatedBy = auth.user.id;
@@ -252,7 +374,10 @@ export class DealershipService {
 
   /**
    * Safely transition dealership lifecycle status (ACTIVE, INACTIVE, SUSPENDED).
-   * Restricted to MOTHER_COMPANY_ADMIN.
+   * - Restricted strictly to MOTHER_COMPANY_ADMIN.
+   * - Mandatory non-empty audit reason (minimum 5 characters).
+   * - Validates permitted transitions explicitly.
+   * - Appends immutable audit entry to metadata.statusHistory.
    */
   public static async changeDealershipStatus(
     auth: AuthContext,
@@ -263,21 +388,57 @@ export class DealershipService {
     requireRole(auth, ["MOTHER_COMPANY_ADMIN"]);
     requireDealershipAccess(auth, dealershipId);
 
+    // 2. Strict audit reason enforcement (No silent fallbacks)
+    if (!input.reason || typeof input.reason !== "string" || input.reason.trim().length < 5) {
+      throw new ForbiddenError(
+        "A mandatory audit reason of at least 5 characters is required for status transitions."
+      );
+    }
+    const cleanReason = input.reason.trim();
+
+    const businessId = auth.membership.businessId;
+    if (!businessId || typeof businessId !== "string" || !businessId.trim()) {
+      throw new ForbiddenError(
+        "User membership is missing an authoritative organization/businessId."
+      );
+    }
+
     await connectToDatabase();
 
-    const dealership = await Dealership.findOne({ dealershipId });
+    // Query scoped to both businessId and dealershipId
+    const dealership = await Dealership.findOne({
+      businessId: businessId.trim(),
+      dealershipId,
+    });
+
     if (!dealership) {
-      throw new NotFoundError(`Dealership with ID '${dealershipId}' not found.`);
+      throw new NotFoundError(
+        `Dealership with ID '${dealershipId}' not found in your organization.`
+      );
     }
 
+    // 3. State machine validation
     if (dealership.status === input.status) {
-      return {
-        ...dealership.toObject(),
-        _id: dealership._id.toString(),
-      } as IDealership;
+      throw new ConflictError(
+        `Dealership is already in '${input.status}' status. Transition rejected.`
+      );
     }
 
-    // 2. Audit status transition in metadata
+    // Validate permitted lifecycle transitions explicitly
+    const permittedTransitions: Record<DealershipStatus, DealershipStatus[]> = {
+      ACTIVE: ["INACTIVE", "SUSPENDED"],
+      INACTIVE: ["ACTIVE", "SUSPENDED"],
+      SUSPENDED: ["ACTIVE", "INACTIVE"],
+    };
+
+    const allowedTargets = permittedTransitions[dealership.status as DealershipStatus] || [];
+    if (!allowedTargets.includes(input.status)) {
+      throw new ForbiddenError(
+        `Invalid status transition from '${dealership.status}' to '${input.status}'.`
+      );
+    }
+
+    // 4. Audit status transition in metadata
     const previousStatus = dealership.status;
     dealership.status = input.status;
     dealership.updatedBy = auth.user.id;
@@ -293,8 +454,8 @@ export class DealershipService {
       from: previousStatus,
       to: input.status,
       changedBy: auth.user.id,
-      timestamp: new Date().toISOString(),
-      reason: input.reason || "Administrative lifecycle status update",
+      changedAt: new Date().toISOString(),
+      reason: cleanReason,
     });
 
     dealership.markModified("metadata");

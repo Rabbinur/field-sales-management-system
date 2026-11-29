@@ -156,7 +156,8 @@ describe("Phase 2: Tenant Isolation across 4 User Roles", () => {
     role: UserRole,
     dealershipId?: string,
     allowedDealershipIds?: string[],
-    permissions: string[] = []
+    permissions: string[] = [],
+    businessId: string = "mother-company-corp"
   ): AuthContext => ({
     user: {
       id: "usr-1",
@@ -168,6 +169,7 @@ describe("Phase 2: Tenant Isolation across 4 User Roles", () => {
     membership: {
       id: "mem-1",
       role,
+      businessId,
       dealershipId,
       allowedDealershipIds,
       permissions,
