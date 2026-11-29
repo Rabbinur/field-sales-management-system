@@ -3,13 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev --webpack",
-    "build": "next build --webpack",
-    "start": "next start",
+    "dev": "node init && next dev --webpack",
+    "build": "node init && next build --webpack",
+    "start": "node init && next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "seed": "node --env-file=.env scripts/seed.mjs",
     "test": "vitest run",
+    "test:integration": "node --env-file=.env scripts/test-recovery-integration.mjs",
     "test:watch": "vitest",
     "test:e2e": "playwright test"
   },

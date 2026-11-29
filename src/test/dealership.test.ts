@@ -7,7 +7,7 @@ import {
   dealershipQuerySchema,
 } from "@/types/dealership";
 import { DealershipService } from "@/lib/dealership/service";
-import { Dealership, Membership, Organization } from "@/models";
+import { Dealership, Membership, Organization, DealershipRecovery } from "@/models";
 import * as authContextModule from "@/lib/auth/context";
 import { AuthContext, UserRole } from "@/types/auth";
 import { ForbiddenError, NotFoundError, ConflictError } from "@/lib/auth/errors";
@@ -318,7 +318,7 @@ describe("Phase 3: DealershipService Domain & Tenant Boundaries", () => {
     ).rejects.toThrow(ConflictError);
   });
 
-  it("6. Membership Allowlist Safety: Executes compensation rollback if membership update fails", async () => {
+  it("6a. Membership Allowlist Safety: Executes compensation cleanup with confirmed deletion", async () => {
     const motherAdmin = createMockAuth("MOTHER_COMPANY_ADMIN", undefined, ["dlr-1"]);
     vi.spyOn(Organization, "findOne").mockReturnValueOnce({
       lean: vi.fn().mockResolvedValue({ organizationId: "org-mother-test", status: "ACTIVE" }),
@@ -339,6 +339,7 @@ describe("Phase 3: DealershipService Domain & Tenant Boundaries", () => {
       new Error("Simulated Database Network Failure during membership allowlist update")
     );
     const deleteSpy = vi.spyOn(Dealership, "deleteOne").mockResolvedValueOnce({ deletedCount: 1 } as any);
+    const recoveryCreateSpy = vi.spyOn(DealershipRecovery, "create");
 
     await expect(
       DealershipService.createDealership(motherAdmin, {
@@ -352,10 +353,204 @@ describe("Phase 3: DealershipService Domain & Tenant Boundaries", () => {
         district: "Dhaka",
         region: "Central",
       })
-    ).rejects.toThrow(/safely rolled back/i);
+    ).rejects.toThrow(/safely deleted as part of compensation cleanup/i);
 
-    // Verify compensation was triggered
-    expect(deleteSpy).toHaveBeenCalledWith({ _id: "created-dealership-id" });
+    // Verify compensation was triggered strictly with tenant boundary scope
+    expect(deleteSpy).toHaveBeenCalledWith({
+      _id: "created-dealership-id",
+      dealershipId: "dlr-rollback-test-abc",
+      businessId: "org-mother-test",
+    });
+    // No recovery record needed when deletion is confirmed
+    expect(recoveryCreateSpy).not.toHaveBeenCalled();
+  });
+
+  it("6b. Membership Allowlist Safety: Cleanup failure persists durable recovery record and never claims rollback succeeded", async () => {
+    const motherAdmin = createMockAuth("MOTHER_COMPANY_ADMIN", undefined, ["dlr-1"]);
+    vi.spyOn(Organization, "findOne").mockReturnValueOnce({
+      lean: vi.fn().mockResolvedValue({ organizationId: "org-mother-test", status: "ACTIVE" }),
+    } as any);
+    vi.spyOn(Dealership, "findOne").mockReturnValueOnce({
+      lean: vi.fn().mockResolvedValue(null),
+    } as any);
+
+    const mockCreatedDoc = {
+      _id: "created-dealership-id",
+      dealershipId: "dlr-unconfirmed-test-xyz",
+      toObject: vi.fn().mockReturnValue({ dealershipId: "dlr-unconfirmed-test-xyz" }),
+    };
+    vi.spyOn(Dealership, "create").mockResolvedValueOnce(mockCreatedDoc as any);
+
+    // Simulate membership update failure
+    vi.spyOn(Membership, "findOneAndUpdate").mockRejectedValueOnce(
+      new Error("Simulated Network Timeout")
+    );
+    // Simulate cleanup failure (e.g. deleteOne returns deletedCount: 0)
+    vi.spyOn(Dealership, "deleteOne").mockResolvedValueOnce({ deletedCount: 0 } as any);
+    const recoveryCreateSpy = vi.spyOn(DealershipRecovery, "create").mockResolvedValueOnce({} as any);
+
+    // Must NOT claim rollback succeeded
+    await expect(
+      DealershipService.createDealership(motherAdmin, {
+        name: "Unconfirmed Cleanup Hub",
+        code: "DLR-UNCONF-01",
+        contactPerson: "Shafiq",
+        phone: "+8801711223344",
+        email: "unconf@test.com",
+        address: "Road 1",
+        city: "Dhaka",
+        district: "Dhaka",
+        region: "Central",
+      })
+    ).rejects.toThrow(/cleanup could not be immediately confirmed and has been queued for reconciliation/i);
+
+    // Verify durable recovery record was persisted with required metadata
+    expect(recoveryCreateSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        dealershipId: "dlr-unconfirmed-test-xyz",
+        dealershipDocId: "created-dealership-id",
+        businessId: "org-mother-test",
+        cleanupStatus: "PENDING_CLEANUP",
+        attemptCount: 1,
+      })
+    );
+  });
+
+  it("6c. Durable Recovery Record Creation: Records all mandatory audit & diagnostic fields", async () => {
+    const motherAdmin = createMockAuth("MOTHER_COMPANY_ADMIN", undefined, ["dlr-1"]);
+    vi.spyOn(Organization, "findOne").mockReturnValueOnce({
+      lean: vi.fn().mockResolvedValue({ organizationId: "org-mother-test", status: "ACTIVE" }),
+    } as any);
+    vi.spyOn(Dealership, "findOne").mockReturnValueOnce({
+      lean: vi.fn().mockResolvedValue(null),
+    } as any);
+
+    const mockCreatedDoc = {
+      _id: "doc-id-999",
+      dealershipId: "dlr-audit-test",
+      toObject: vi.fn().mockReturnValue({ dealershipId: "dlr-audit-test" }),
+    };
+    vi.spyOn(Dealership, "create").mockResolvedValueOnce(mockCreatedDoc as any);
+
+    vi.spyOn(Membership, "findOneAndUpdate").mockRejectedValueOnce(
+      new Error("Specific database connection lost")
+    );
+    // Delete throws exception
+    vi.spyOn(Dealership, "deleteOne").mockRejectedValueOnce(new Error("Disk IO Error"));
+    const recoveryCreateSpy = vi.spyOn(DealershipRecovery, "create").mockResolvedValueOnce({} as any);
+
+    await expect(
+      DealershipService.createDealership(motherAdmin, {
+        name: "Diagnostic Audit Hub",
+        code: "DLR-DIAG-01",
+        contactPerson: "Faruk",
+        phone: "+8801700000000",
+        email: "diag@test.com",
+        address: "Road 2",
+        city: "Dhaka",
+        district: "Dhaka",
+        region: "Central",
+      })
+    ).rejects.toThrow(/queued for reconciliation/i);
+
+    expect(recoveryCreateSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        dealershipId: "dlr-audit-test",
+        dealershipDocId: "doc-id-999",
+        businessId: "org-mother-test",
+        cleanupStatus: "PENDING_CLEANUP",
+        attemptCount: 1,
+        failureReason: expect.stringContaining("Membership allowlist update failed"),
+        errorDetails: expect.stringContaining("Specific database connection lost"),
+        lastAttemptedAt: expect.any(Date),
+      })
+    );
+  });
+
+  it("6d. Recovery Retry: Idempotent reconciliation succeeds and marks recovery record RESOLVED", async () => {
+    const mockRecoveryDoc = {
+      dealershipId: "dlr-retry-test",
+      dealershipDocId: "doc-id-retry",
+      businessId: "org-mother-test",
+      cleanupStatus: "PENDING_CLEANUP",
+      attemptCount: 1,
+      lastAttemptedAt: new Date(),
+      resolvedAt: undefined,
+      save: vi.fn().mockResolvedValue(true),
+    };
+
+    vi.spyOn(DealershipRecovery, "findOne").mockReturnValueOnce({
+      sort: vi.fn().mockResolvedValue(mockRecoveryDoc),
+    } as any);
+
+    const deleteSpy = vi.spyOn(Dealership, "deleteOne").mockResolvedValueOnce({ deletedCount: 1 } as any);
+    vi.spyOn(Dealership, "exists").mockResolvedValueOnce(null as any);
+
+    const result = await DealershipService.reconcileDealershipCleanup("dlr-retry-test", "org-mother-test");
+
+    expect(result.success).toBe(true);
+    expect(result.resolved).toBe(true);
+    expect(result.dealershipId).toBe("dlr-retry-test");
+    // Verify scoped deletion strictly prevented deleting unrelated records
+    expect(deleteSpy).toHaveBeenCalledWith({
+      _id: "doc-id-retry",
+      dealershipId: "dlr-retry-test",
+      businessId: "org-mother-test",
+    });
+    // Verify recovery record transitions to RESOLVED
+    expect(mockRecoveryDoc.cleanupStatus).toBe("RESOLVED");
+    expect(mockRecoveryDoc.attemptCount).toBe(2);
+    expect(mockRecoveryDoc.save).toHaveBeenCalled();
+  });
+
+  it("6e. Repeated Recovery Execution: Idempotent when called on already resolved cleanup", async () => {
+    const mockResolvedDoc = {
+      dealershipId: "dlr-already-resolved",
+      dealershipDocId: "doc-id-res",
+      businessId: "org-mother-test",
+      cleanupStatus: "RESOLVED",
+      attemptCount: 2,
+      save: vi.fn(),
+    };
+
+    vi.spyOn(DealershipRecovery, "findOne").mockReturnValueOnce({
+      sort: vi.fn().mockResolvedValue(mockResolvedDoc),
+    } as any);
+
+    const deleteSpy = vi.spyOn(Dealership, "deleteOne");
+
+    const result = await DealershipService.reconcileDealershipCleanup("dlr-already-resolved");
+
+    expect(result.success).toBe(true);
+    expect(result.resolved).toBe(true);
+    expect(result.message).toContain("already previously resolved");
+    // Dealership deleteOne must NOT be invoked again
+    expect(deleteSpy).not.toHaveBeenCalled();
+    expect(mockResolvedDoc.save).not.toHaveBeenCalled();
+  });
+
+  it("6f. Recovery Record Update Failure: Handled gracefully without exposing database internals", async () => {
+    const mockRecoveryDoc = {
+      dealershipId: "dlr-save-err-test",
+      dealershipDocId: "doc-id-save-err",
+      businessId: "org-mother-test",
+      cleanupStatus: "PENDING_CLEANUP",
+      attemptCount: 1,
+      save: vi.fn().mockRejectedValue(new Error("Simulated database write error during status save")),
+    };
+
+    vi.spyOn(DealershipRecovery, "findOne").mockReturnValueOnce({
+      sort: vi.fn().mockResolvedValue(mockRecoveryDoc),
+    } as any);
+
+    vi.spyOn(Dealership, "deleteOne").mockResolvedValueOnce({ deletedCount: 1 } as any);
+    vi.spyOn(Dealership, "exists").mockResolvedValueOnce(null as any);
+
+    // Must not crash or throw unhandled database error
+    const result = await DealershipService.reconcileDealershipCleanup("dlr-save-err-test");
+    expect(result.success).toBe(true);
+    expect(result.resolved).toBe(true);
+    expect(result.message).toContain("successfully cleaned up");
   });
 
   it("7. Cross-Dealership Boundary: Dealership Admin cannot view another dealership (403 Forbidden)", async () => {

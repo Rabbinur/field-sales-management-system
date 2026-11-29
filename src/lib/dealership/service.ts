@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import { connectToDatabase } from "@/lib/db/mongodb";
-import { Dealership, Membership, Organization } from "@/models";
+import { Dealership, Membership, Organization, DealershipRecovery } from "@/models";
 import { AuthContext } from "@/types/auth";
 import {
   CreateDealershipInput,
@@ -9,6 +9,7 @@ import {
   DealershipPaginationResult,
   IDealership,
   DealershipStatus,
+  IDealershipRecovery,
 } from "@/types/dealership";
 import {
   requireRole,
@@ -263,8 +264,9 @@ export class DealershipService {
       throw new ConflictError("Failed to provision dealership after collision retries.");
     }
 
-    // 6. Membership Allowlist Safety with durable compensation
-    // Add new dealershipId to creator's membership allowlist within same business scope
+    // 6. Membership Allowlist Synchronization with durable compensation recovery
+    // Standalone MongoDB does not provide multi-document ACID transaction guarantees.
+    // An application-level compensation pattern with durable recovery records is employed.
     try {
       const updateResult = await Membership.findOneAndUpdate(
         {
@@ -280,18 +282,59 @@ export class DealershipService {
       if (!updateResult) {
         throw new Error("Creator membership not found or business scope mismatch.");
       }
-    } catch (membershipError) {
-      // Safe Compensation: Delete the newly created dealership record to prevent orphans
+    } catch (membershipError: any) {
       console.error(
-        "Membership allowlist update failed. Executing compensation rollback for dealership:",
+        "Membership allowlist update failed. Executing compensation cleanup for dealership:",
         createdDoc.dealershipId,
         membershipError
       );
-      await Dealership.deleteOne({ _id: createdDoc._id }).catch((cleanupErr) => {
-        console.error("Critical cleanup error during dealership rollback:", cleanupErr);
-      });
+
+      let deletionConfirmed = false;
+      try {
+        const deleteResult = await Dealership.deleteOne({
+          _id: createdDoc._id,
+          dealershipId: createdDoc.dealershipId,
+          businessId: cleanBusinessId,
+        });
+        if (deleteResult && deleteResult.deletedCount === 1) {
+          deletionConfirmed = true;
+        }
+      } catch (cleanupErr: any) {
+        console.error("Critical cleanup error during dealership compensation:", cleanupErr);
+      }
+
+      if (deletionConfirmed) {
+        throw new Error(
+          "Failed to update creator membership allowlist. Created dealership was safely deleted as part of compensation cleanup."
+        );
+      }
+
+      // Cleanup failed or unconfirmed: persist a durable reconciliation record
+      const errorMsg =
+        membershipError instanceof Error
+          ? membershipError.message
+          : String(membershipError);
+      try {
+        await DealershipRecovery.create({
+          dealershipId: createdDoc.dealershipId,
+          dealershipDocId: createdDoc._id.toString(),
+          businessId: cleanBusinessId,
+          failureReason:
+            "Membership allowlist update failed and initial compensation cleanup did not confirm deletion.",
+          cleanupStatus: "PENDING_CLEANUP",
+          attemptCount: 1,
+          lastAttemptedAt: new Date(),
+          errorDetails: errorMsg.slice(0, 500),
+        });
+      } catch (recoveryPersistErr: any) {
+        console.error(
+          "Critical: Failed to persist durable recovery record:",
+          recoveryPersistErr
+        );
+      }
+
       throw new Error(
-        "Failed to update creator membership allowlist. Dealership creation was safely rolled back."
+        "Failed to update creator membership allowlist. Dealership cleanup could not be immediately confirmed and has been queued for reconciliation."
       );
     }
 
@@ -465,5 +508,165 @@ export class DealershipService {
       ...dealership.toObject(),
       _id: dealership._id.toString(),
     } as IDealership;
+  }
+
+  /**
+   * Idempotent recovery operation for failed dealership creations.
+   * - Recovery is safely retryable.
+   * - Never deletes an unrelated dealership by scoping deletion to exact
+   *   dealershipDocId, dealershipId, and businessId.
+   * - Returns safe responses without exposing raw database internals.
+   */
+  public static async reconcileDealershipCleanup(
+    dealershipId: string,
+    businessId?: string
+  ): Promise<{
+    success: boolean;
+    resolved: boolean;
+    message: string;
+    dealershipId: string;
+  }> {
+    await connectToDatabase();
+
+    const query: any = { dealershipId };
+    if (businessId && businessId.trim()) {
+      query.businessId = businessId.trim();
+    }
+
+    // Find latest pending or failed recovery record for this dealership
+    const recoveryRecord = await DealershipRecovery.findOne(query).sort({
+      createdAt: -1,
+    });
+
+    if (!recoveryRecord) {
+      // If no recovery record exists, verify if the dealership exists
+      const existingDealership = await Dealership.findOne(query).lean();
+      if (!existingDealership) {
+        return {
+          success: true,
+          resolved: true,
+          message: "No orphaned dealership or recovery record found. System is clean.",
+          dealershipId,
+        };
+      }
+      return {
+        success: false,
+        resolved: false,
+        message: "Dealership exists without a recovery record. Manual inspection recommended.",
+        dealershipId,
+      };
+    }
+
+    // Idempotent: If already resolved, return without attempting further deletion
+    if (recoveryRecord.cleanupStatus === "RESOLVED") {
+      return {
+        success: true,
+        resolved: true,
+        message: "Dealership cleanup was already previously resolved.",
+        dealershipId,
+      };
+    }
+
+    // Increment attempt count and update last attempted timestamp
+    recoveryRecord.attemptCount = (recoveryRecord.attemptCount || 1) + 1;
+    recoveryRecord.lastAttemptedAt = new Date();
+
+    try {
+      // Scoped deletion: STRICTLY matches docId, dealershipId, AND businessId
+      // This guarantees recovery cannot delete an unrelated dealership.
+      await Dealership.deleteOne({
+        _id: recoveryRecord.dealershipDocId,
+        dealershipId: recoveryRecord.dealershipId,
+        businessId: recoveryRecord.businessId,
+      });
+
+      // Verify dealership document is deleted
+      const stillExists = await Dealership.exists({
+        _id: recoveryRecord.dealershipDocId,
+      });
+
+      if (!stillExists) {
+        recoveryRecord.cleanupStatus = "RESOLVED";
+        recoveryRecord.resolvedAt = new Date();
+        try {
+          await recoveryRecord.save();
+        } catch (saveErr) {
+          console.error(
+            "Non-fatal error: Failed to save recovery record status to RESOLVED:",
+            saveErr
+          );
+        }
+
+        return {
+          success: true,
+          resolved: true,
+          message: "Dealership successfully cleaned up and reconciled.",
+          dealershipId,
+        };
+      } else {
+        recoveryRecord.cleanupStatus = "FAILED";
+        try {
+          await recoveryRecord.save();
+        } catch (saveErr) {
+          console.error(
+            "Non-fatal error: Failed to save recovery record status to FAILED:",
+            saveErr
+          );
+        }
+
+        return {
+          success: false,
+          resolved: false,
+          message: "Dealership document still exists after cleanup attempt.",
+          dealershipId,
+        };
+      }
+    } catch (cleanupErr: any) {
+      console.error("Error during reconciliation execution:", cleanupErr);
+      recoveryRecord.cleanupStatus = "FAILED";
+      recoveryRecord.errorDetails =
+        cleanupErr instanceof Error
+          ? cleanupErr.message.slice(0, 500)
+          : String(cleanupErr).slice(0, 500);
+
+      try {
+        await recoveryRecord.save();
+      } catch (saveErr) {
+        console.error(
+          "Non-fatal error: Failed to persist recovery failure state:",
+          saveErr
+        );
+      }
+
+      return {
+        success: false,
+        resolved: false,
+        message: "Reconciliation attempt failed. Error recorded for subsequent retry.",
+        dealershipId,
+      };
+    }
+  }
+
+  /**
+   * List all pending or failed recovery records for an organization (or all if omitted).
+   */
+  public static async listPendingRecoveries(
+    businessId?: string
+  ): Promise<IDealershipRecovery[]> {
+    await connectToDatabase();
+    const query: any = {
+      cleanupStatus: { $in: ["PENDING_CLEANUP", "FAILED"] },
+    };
+    if (businessId && businessId.trim()) {
+      query.businessId = businessId.trim();
+    }
+    const docs = await DealershipRecovery.find(query)
+      .sort({ createdAt: -1 })
+      .lean();
+
+    return docs.map((doc: any) => ({
+      ...doc,
+      _id: doc._id.toString(),
+    })) as IDealershipRecovery[];
   }
 }
