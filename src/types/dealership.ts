@@ -2,7 +2,7 @@ import { z } from "zod";
 
 export type DealershipStatus = "ACTIVE" | "INACTIVE" | "SUSPENDED";
 
-export type CleanupStatus = "PENDING_CLEANUP" | "FAILED" | "RESOLVED";
+export type CleanupStatus = "PENDING_CLEANUP" | "FAILED" | "IN_PROGRESS" | "RESOLVED";
 
 export interface IDealershipRecovery {
   _id: string;

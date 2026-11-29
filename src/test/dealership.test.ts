@@ -23,6 +23,7 @@ vi.mock("@/lib/db/mongodb", () => ({
 import { GET as getDealerships, POST as createDealershipRoute } from "@/app/api/dealerships/route";
 import { GET as getDealershipByIdRoute, PUT as updateDealershipRoute } from "@/app/api/dealerships/[id]/route";
 import { PATCH as changeStatusRoute } from "@/app/api/dealerships/[id]/status/route";
+import { GET as getReconcileRoute, POST as postReconcileRoute } from "@/app/api/dealerships/reconcile/route";
 
 describe("Phase 3: Dealership Schema Validations & Anti-Tampering", () => {
   const validPayload = {
@@ -387,7 +388,7 @@ describe("Phase 3: DealershipService Domain & Tenant Boundaries", () => {
     );
     // Simulate cleanup failure (e.g. deleteOne returns deletedCount: 0)
     vi.spyOn(Dealership, "deleteOne").mockResolvedValueOnce({ deletedCount: 0 } as any);
-    const recoveryCreateSpy = vi.spyOn(DealershipRecovery, "create").mockResolvedValueOnce({} as any);
+    const recoveryCreateSpy = vi.spyOn(DealershipRecovery, "create").mockResolvedValueOnce({ _id: "rec-id-xyz" } as any);
 
     // Must NOT claim rollback succeeded
     await expect(
@@ -437,7 +438,7 @@ describe("Phase 3: DealershipService Domain & Tenant Boundaries", () => {
     );
     // Delete throws exception
     vi.spyOn(Dealership, "deleteOne").mockRejectedValueOnce(new Error("Disk IO Error"));
-    const recoveryCreateSpy = vi.spyOn(DealershipRecovery, "create").mockResolvedValueOnce({} as any);
+    const recoveryCreateSpy = vi.spyOn(DealershipRecovery, "create").mockResolvedValueOnce({ _id: "rec-id-audit" } as any);
 
     await expect(
       DealershipService.createDealership(motherAdmin, {
@@ -467,24 +468,73 @@ describe("Phase 3: DealershipService Domain & Tenant Boundaries", () => {
     );
   });
 
-  it("6d. Recovery Retry: Idempotent reconciliation succeeds and marks recovery record RESOLVED", async () => {
-    const mockRecoveryDoc = {
+  it("6c. Case C: Cleanup unconfirmed and recovery record persistence also fails", async () => {
+    const motherAdmin = createMockAuth("MOTHER_COMPANY_ADMIN", undefined, ["dlr-1"]);
+    vi.spyOn(Organization, "findOne").mockReturnValueOnce({
+      lean: vi.fn().mockResolvedValue({ organizationId: "org-mother-test", status: "ACTIVE" }),
+    } as any);
+    vi.spyOn(Dealership, "findOne").mockReturnValueOnce({
+      lean: vi.fn().mockResolvedValue(null),
+    } as any);
+
+    const mockCreatedDoc = {
+      _id: "doc-id-fail-both",
+      dealershipId: "dlr-crit-fail",
+      toObject: vi.fn().mockReturnValue({ dealershipId: "dlr-crit-fail" }),
+    };
+    vi.spyOn(Dealership, "create").mockResolvedValueOnce(mockCreatedDoc as any);
+
+    vi.spyOn(Membership, "findOneAndUpdate").mockRejectedValueOnce(
+      new Error("Membership DB down")
+    );
+    // Cleanup deleteOne fails
+    vi.spyOn(Dealership, "deleteOne").mockResolvedValueOnce({ deletedCount: 0 } as any);
+    // Recovery record creation ALSO fails
+    vi.spyOn(DealershipRecovery, "create").mockRejectedValueOnce(new Error("Recovery collection write error"));
+
+    // Must NOT claim cleanup succeeded and must NOT claim recovery was queued
+    await expect(
+      DealershipService.createDealership(motherAdmin, {
+        name: "Critical Failure Hub",
+        code: "DLR-CRIT-01",
+        contactPerson: "Faruk",
+        phone: "+8801700000000",
+        email: "crit@test.com",
+        address: "Road 2",
+        city: "Dhaka",
+        district: "Dhaka",
+        region: "Central",
+      })
+    ).rejects.toThrow(/reconciliation tracking could not be completed/i);
+  });
+
+  it("6d. Reconciliation requires authoritative businessId and rejects missing scope", async () => {
+    await expect(
+      DealershipService.reconcileDealershipCleanup("dlr-test-1", "")
+    ).rejects.toThrow(ForbiddenError);
+
+    await expect(
+      DealershipService.listPendingRecoveries("")
+    ).rejects.toThrow(ForbiddenError);
+  });
+
+  it("6e. Recovery Retry: Idempotent reconciliation succeeds with atomic lease and marks recovery record RESOLVED", async () => {
+    const mockClaimedDoc = {
+      _id: "rec-claimed-id",
       dealershipId: "dlr-retry-test",
       dealershipDocId: "doc-id-retry",
       businessId: "org-mother-test",
-      cleanupStatus: "PENDING_CLEANUP",
-      attemptCount: 1,
-      lastAttemptedAt: new Date(),
-      resolvedAt: undefined,
-      save: vi.fn().mockResolvedValue(true),
+      cleanupStatus: "IN_PROGRESS",
+      attemptCount: 2,
     };
 
-    vi.spyOn(DealershipRecovery, "findOne").mockReturnValueOnce({
-      sort: vi.fn().mockResolvedValue(mockRecoveryDoc),
-    } as any);
+    // Atomic lease acquisition
+    vi.spyOn(DealershipRecovery, "findOneAndUpdate")
+      .mockResolvedValueOnce(mockClaimedDoc as any) // Step 2: Atomic lease claim
+      .mockResolvedValueOnce({ ...mockClaimedDoc, cleanupStatus: "RESOLVED" } as any); // Step 6: Confirmation
 
     const deleteSpy = vi.spyOn(Dealership, "deleteOne").mockResolvedValueOnce({ deletedCount: 1 } as any);
-    vi.spyOn(Dealership, "exists").mockResolvedValueOnce(null as any);
+    vi.spyOn(Dealership, "exists").mockResolvedValue(null as any);
 
     const result = await DealershipService.reconcileDealershipCleanup("dlr-retry-test", "org-mother-test");
 
@@ -497,60 +547,139 @@ describe("Phase 3: DealershipService Domain & Tenant Boundaries", () => {
       dealershipId: "dlr-retry-test",
       businessId: "org-mother-test",
     });
-    // Verify recovery record transitions to RESOLVED
-    expect(mockRecoveryDoc.cleanupStatus).toBe("RESOLVED");
-    expect(mockRecoveryDoc.attemptCount).toBe(2);
-    expect(mockRecoveryDoc.save).toHaveBeenCalled();
   });
 
-  it("6e. Repeated Recovery Execution: Idempotent when called on already resolved cleanup", async () => {
-    const mockResolvedDoc = {
-      dealershipId: "dlr-already-resolved",
-      dealershipDocId: "doc-id-res",
-      businessId: "org-mother-test",
-      cleanupStatus: "RESOLVED",
-      attemptCount: 2,
-      save: vi.fn(),
-    };
-
+  it("6f. Concurrency Control: Prevents concurrent worker from processing a record already in progress", async () => {
+    // Atomic lease acquisition fails (already claimed by another worker)
+    vi.spyOn(DealershipRecovery, "findOneAndUpdate").mockResolvedValueOnce(null as any);
     vi.spyOn(DealershipRecovery, "findOne").mockReturnValueOnce({
-      sort: vi.fn().mockResolvedValue(mockResolvedDoc),
+      lean: vi.fn().mockResolvedValue({
+        dealershipId: "dlr-concurrent-test",
+        businessId: "org-mother-test",
+        cleanupStatus: "IN_PROGRESS",
+      }),
     } as any);
 
     const deleteSpy = vi.spyOn(Dealership, "deleteOne");
 
-    const result = await DealershipService.reconcileDealershipCleanup("dlr-already-resolved");
+    const result = await DealershipService.reconcileDealershipCleanup("dlr-concurrent-test", "org-mother-test");
+
+    expect(result.success).toBe(false);
+    expect(result.resolved).toBe(false);
+    expect(result.message).toContain("currently in progress by another worker");
+    expect(deleteSpy).not.toHaveBeenCalled();
+  });
+
+  it("6g. Repeated Recovery Execution: Idempotent when called on already resolved cleanup", async () => {
+    // Atomic lease acquisition returns null because status is RESOLVED
+    vi.spyOn(DealershipRecovery, "findOneAndUpdate").mockResolvedValueOnce(null as any);
+    vi.spyOn(DealershipRecovery, "findOne").mockReturnValueOnce({
+      lean: vi.fn().mockResolvedValue({
+        dealershipId: "dlr-already-resolved",
+        businessId: "org-mother-test",
+        cleanupStatus: "RESOLVED",
+      }),
+    } as any);
+
+    const deleteSpy = vi.spyOn(Dealership, "deleteOne");
+
+    const result = await DealershipService.reconcileDealershipCleanup("dlr-already-resolved", "org-mother-test");
 
     expect(result.success).toBe(true);
     expect(result.resolved).toBe(true);
     expect(result.message).toContain("already previously resolved");
     // Dealership deleteOne must NOT be invoked again
     expect(deleteSpy).not.toHaveBeenCalled();
-    expect(mockResolvedDoc.save).not.toHaveBeenCalled();
   });
 
-  it("6f. Recovery Record Update Failure: Handled gracefully without exposing database internals", async () => {
-    const mockRecoveryDoc = {
+  it("6h. Recovery Record Update Failure: Returns resolved false if status save cannot be confirmed", async () => {
+    const mockClaimedDoc = {
+      _id: "507f1f77bcf86cd799439011",
       dealershipId: "dlr-save-err-test",
       dealershipDocId: "doc-id-save-err",
       businessId: "org-mother-test",
-      cleanupStatus: "PENDING_CLEANUP",
+      cleanupStatus: "IN_PROGRESS",
       attemptCount: 1,
-      save: vi.fn().mockRejectedValue(new Error("Simulated database write error during status save")),
     };
 
-    vi.spyOn(DealershipRecovery, "findOne").mockReturnValueOnce({
-      sort: vi.fn().mockResolvedValue(mockRecoveryDoc),
-    } as any);
+    // Atomic claim succeeds, but confirmation update returns null (unconfirmed persistence)
+    vi.spyOn(DealershipRecovery, "findOneAndUpdate")
+      .mockResolvedValueOnce(mockClaimedDoc as any)
+      .mockResolvedValueOnce(null as any);
 
     vi.spyOn(Dealership, "deleteOne").mockResolvedValueOnce({ deletedCount: 1 } as any);
-    vi.spyOn(Dealership, "exists").mockResolvedValueOnce(null as any);
+    vi.spyOn(Dealership, "exists").mockResolvedValue(null as any);
 
-    // Must not crash or throw unhandled database error
-    const result = await DealershipService.reconcileDealershipCleanup("dlr-save-err-test");
-    expect(result.success).toBe(true);
-    expect(result.resolved).toBe(true);
-    expect(result.message).toContain("successfully cleaned up");
+    const result = await DealershipService.reconcileDealershipCleanup("dlr-save-err-test", "org-mother-test");
+    // Must NOT return resolved: true unless persisted status is confirmed
+    expect(result.success).toBe(false);
+    expect(result.resolved).toBe(false);
+    expect(result.message).toContain("recovery record status update could not be confirmed");
+  });
+
+  it("6i. Reconcile Administrative API: Role authorization & tenant scoping enforced", async () => {
+    const motherAdmin = createMockAuth("MOTHER_COMPANY_ADMIN", undefined, ["dlr-1"]);
+    const dealerAdmin = createMockAuth("DEALERSHIP_ADMIN", "dlr-1");
+    const superAdmin = createMockAuth("SOFTWARE_SUPER_ADMIN");
+
+    // 1. Mother Admin can list pending recoveries
+    vi.spyOn(authContextModule, "getAuthContext").mockResolvedValue(motherAdmin);
+    vi.spyOn(DealershipRecovery, "find").mockReturnValueOnce({
+      sort: vi.fn().mockReturnValueOnce({
+        lean: vi.fn().mockResolvedValue([
+          {
+            _id: "rec-1",
+            dealershipId: "dlr-pending-1",
+            cleanupStatus: "PENDING_CLEANUP",
+            attemptCount: 1,
+            failureReason: "Test failure",
+            lastAttemptedAt: new Date(),
+            createdAt: new Date(),
+          },
+        ]),
+      }),
+    } as any);
+
+    const getRes = await getReconcileRoute();
+    expect(getRes.status).toBe(200);
+    const getData = await getRes.json();
+    expect(getData.success).toBe(true);
+    expect(getData.count).toBe(1);
+
+    // 2. Dealership Admin is rejected with 403 Forbidden
+    vi.spyOn(authContextModule, "getAuthContext").mockResolvedValue(dealerAdmin);
+    const forbiddenRes = await getReconcileRoute();
+    expect(forbiddenRes.status).toBe(403);
+
+    // 3. Super Admin is rejected with 403 Forbidden
+    vi.spyOn(authContextModule, "getAuthContext").mockResolvedValue(superAdmin);
+    const superAdminRes = await getReconcileRoute();
+    expect(superAdminRes.status).toBe(403);
+
+    // 4. Mother Admin can execute POST /api/dealerships/reconcile
+    vi.spyOn(authContextModule, "getAuthContext").mockResolvedValue(motherAdmin);
+    vi.spyOn(DealershipService, "reconcileDealershipCleanup").mockResolvedValueOnce({
+      success: true,
+      resolved: true,
+      message: "Dealership successfully cleaned up and reconciled.",
+      dealershipId: "dlr-reconcile-target",
+    });
+
+    const postReq = new NextRequest("http://localhost:3000/api/dealerships/reconcile", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        host: "localhost:3000",
+        origin: "http://localhost:3000",
+      },
+      body: JSON.stringify({ dealershipId: "dlr-reconcile-target" }),
+    });
+
+    const postRes = await postReconcileRoute(postReq);
+    expect(postRes.status).toBe(200);
+    const postData = await postRes.json();
+    expect(postData.success).toBe(true);
+    expect(postData.data.resolved).toBe(true);
   });
 
   it("7. Cross-Dealership Boundary: Dealership Admin cannot view another dealership (403 Forbidden)", async () => {

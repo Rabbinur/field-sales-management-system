@@ -41,7 +41,7 @@ const DealershipRecoverySchema = new Schema<DealershipRecoveryDocument>(
     },
     cleanupStatus: {
       type: String,
-      enum: ["PENDING_CLEANUP", "FAILED", "RESOLVED"],
+      enum: ["PENDING_CLEANUP", "FAILED", "IN_PROGRESS", "RESOLVED"],
       default: "PENDING_CLEANUP",
       index: true,
     },
