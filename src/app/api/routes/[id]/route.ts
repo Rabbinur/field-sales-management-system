@@ -41,10 +41,7 @@ export async function GET(
   }
 }
 
-export async function PUT(
-  req: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+async function handleUpdateRoute(req: NextRequest, id: string) {
   try {
     if (!validateCsrfOrigin(req)) {
       return NextResponse.json(
@@ -60,8 +57,6 @@ export async function PUT(
         { status: 401 }
       );
     }
-
-    const { id } = await params;
 
     let body: any;
     try {
@@ -102,6 +97,64 @@ export async function PUT(
       );
     }
     console.error("Update route API error:", error);
+    return NextResponse.json(
+      { success: false, error: "An internal server error occurred.", code: "INTERNAL_ERROR" },
+      { status: 500 }
+    );
+  }
+}
+
+export async function PATCH(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const { id } = await params;
+  return handleUpdateRoute(req, id);
+}
+
+export async function PUT(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const { id } = await params;
+  return handleUpdateRoute(req, id);
+}
+
+export async function DELETE(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    if (!validateCsrfOrigin(req)) {
+      return NextResponse.json(
+        { success: false, error: "Cross-site request forgery check failed", code: "CSRF_ERROR" },
+        { status: 403 }
+      );
+    }
+
+    const auth = await getAuthContext();
+    if (!auth) {
+      return NextResponse.json(
+        { success: false, error: "Authentication required", code: "UNAUTHORIZED" },
+        { status: 401 }
+      );
+    }
+
+    const { id } = await params;
+    const result = await FieldOperationsService.deleteRoute(auth, id);
+
+    return NextResponse.json({
+      success: true,
+      message: result.message,
+    });
+  } catch (error: any) {
+    if (error instanceof AuthError) {
+      return NextResponse.json(
+        { success: false, error: error.message, code: error.code },
+        { status: error.statusCode }
+      );
+    }
+    console.error("Delete route API error:", error);
     return NextResponse.json(
       { success: false, error: "An internal server error occurred.", code: "INTERNAL_ERROR" },
       { status: 500 }

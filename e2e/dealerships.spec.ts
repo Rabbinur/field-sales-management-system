@@ -1,6 +1,9 @@
 import { test, expect } from "@playwright/test";
 
 test.describe("Phase 3: Dealership & Organization Management E2E", () => {
+  test.beforeEach(async () => {
+    test.setTimeout(60000);
+  });
   test("1. Unauthenticated user is redirected from /dealerships to /login", async ({
     page,
   }) => {

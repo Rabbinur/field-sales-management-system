@@ -1,6 +1,11 @@
 import mongoose, { Schema, Model } from "mongoose";
 import { OutletStatus } from "@/types/field-operations";
 
+export interface GeoPoint {
+  type: "Point";
+  coordinates: [number, number]; // [longitude, latitude]
+}
+
 export interface OutletDocument extends mongoose.Document {
   outletId: string;
   outletCode: string;
@@ -14,12 +19,36 @@ export interface OutletDocument extends mongoose.Document {
   assignedSrId?: string;
   latitude?: number | null;
   longitude?: number | null;
+  location?: GeoPoint | null;
   status: OutletStatus;
   createdBy?: string;
   updatedBy?: string;
   createdAt: Date;
   updatedAt: Date;
 }
+
+const GeoPointSchema = new Schema<GeoPoint>(
+  {
+    type: {
+      type: String,
+      enum: ["Point"],
+      default: "Point",
+    },
+    coordinates: {
+      type: [Number],
+      validate: {
+        validator(coords: number[]) {
+          if (!coords || coords.length === 0) return true;
+          if (coords.length !== 2) return false;
+          const [lng, lat] = coords;
+          return lng >= -180 && lng <= 180 && lat >= -90 && lat <= 90;
+        },
+        message: "Coordinates must be [longitude, latitude] with longitude between -180 and 180, and latitude between -90 and 90.",
+      },
+    },
+  },
+  { _id: false }
+);
 
 const OutletSchema = new Schema<OutletDocument>(
   {
@@ -89,9 +118,17 @@ const OutletSchema = new Schema<OutletDocument>(
     latitude: {
       type: Number,
       default: null,
+      min: -90,
+      max: 90,
     },
     longitude: {
       type: Number,
+      default: null,
+      min: -180,
+      max: 180,
+    },
+    location: {
+      type: GeoPointSchema,
       default: null,
     },
     status: {
@@ -130,6 +167,9 @@ OutletSchema.index({
   ownerName: "text",
   phone: "text",
 });
+
+// Real 2dsphere index for proximity and geospatial dispatch queries
+OutletSchema.index({ location: "2dsphere" }, { sparse: true });
 
 export const Outlet: Model<OutletDocument> =
   mongoose.models.Outlet ||

@@ -33,6 +33,7 @@ export class FieldOperationsService {
   public static listOutlets = OutletService.listOutlets;
   public static getOutletById = OutletService.getOutletById;
   public static updateOutlet = OutletService.updateOutlet;
+  public static deleteOutlet = OutletService.deleteOutlet;
   public static mapOutletToDTO = mapOutletToDTO;
 
   // Beat Operations
@@ -40,6 +41,7 @@ export class FieldOperationsService {
   public static listBeats = BeatService.listBeats;
   public static getBeatById = BeatService.getBeatById;
   public static updateBeat = BeatService.updateBeat;
+  public static deleteBeat = BeatService.deleteBeat;
   public static mapBeatToDTO = mapBeatToDTO;
 
   // Route Operations
@@ -47,6 +49,7 @@ export class FieldOperationsService {
   public static listRoutes = RouteService.listRoutes;
   public static getRouteById = RouteService.getRouteById;
   public static updateRoute = RouteService.updateRoute;
+  public static deleteRoute = RouteService.deleteRoute;
   public static mapRouteToDTO = mapRouteToDTO;
 
   // Visit Operations

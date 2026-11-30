@@ -15,16 +15,18 @@ export class SrDashboardService {
     const todayDate = targetDate || new Date().toISOString().slice(0, 10);
     const srId = auth.user.id;
     const dealershipId = auth.membership.dealershipId;
+    const businessId = auth.membership.businessId;
 
-    if (!dealershipId) {
-      throw new ForbiddenError("Sales Representative must be assigned to an active dealership.");
+    if (!dealershipId || !businessId) {
+      throw new ForbiddenError("Sales Representative must be assigned to an active dealership and organization.");
     }
 
+    // All queries strictly scoped to businessId and dealershipId
     const [dealership, activeVisitDoc, todayVisitsDocs, beatsDocs] = await Promise.all([
-      Dealership.findOne({ dealershipId }).select("name").lean(),
-      Visit.findOne({ srId, status: "IN_PROGRESS" }).lean(),
-      Visit.find({ srId, dealershipId, plannedDate: todayDate }).sort({ createdAt: 1 }).lean(),
-      Beat.find({ dealershipId, assignedSrId: srId, status: "ACTIVE" }).lean(),
+      Dealership.findOne({ dealershipId, businessId }).select("name").lean(),
+      Visit.findOne({ srId, dealershipId, businessId, status: "IN_PROGRESS" }).lean(),
+      Visit.find({ srId, dealershipId, businessId, plannedDate: todayDate }).sort({ createdAt: 1 }).lean(),
+      Beat.find({ dealershipId, businessId, assignedSrId: srId, status: "ACTIVE" }).lean(),
     ]);
 
     const outletIds = Array.from(
@@ -35,7 +37,9 @@ export class SrDashboardService {
     );
 
     const outlets = outletIds.length > 0
-      ? await Outlet.find({ outletId: { $in: outletIds } }).select("outletId name outletCode address").lean()
+      ? await Outlet.find({ outletId: { $in: outletIds }, dealershipId, businessId })
+          .select("outletId name outletCode address")
+          .lean()
       : [];
     const outletMap = new Map(outlets.map((o) => [o.outletId, o]));
 

@@ -34,6 +34,9 @@ export const outletQuerySchema = z.object({
   status: z.enum(["ACTIVE", "INACTIVE", "ALL"]).optional(),
   dealershipId: z.string().trim().optional(),
   assignedSrId: z.string().trim().optional(),
+  nearLng: z.coerce.number().min(-180).max(180).optional(),
+  nearLat: z.coerce.number().min(-90).max(90).optional(),
+  maxDistanceMeters: z.coerce.number().positive().optional(),
   page: z.coerce.number().int().positive().default(1),
   limit: z.coerce.number().int().positive().max(100).default(20),
 });
@@ -57,6 +60,7 @@ export interface OutletDTO {
   assignedSrName?: string;
   latitude?: number | null;
   longitude?: number | null;
+  location?: { type: "Point"; coordinates: [number, number] } | null;
   status: OutletStatus;
   createdAt: string;
   updatedAt: string;

@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import mongoose from "mongoose";
 import { connectToDatabase } from "@/lib/db/mongodb";
-import { Beat, Outlet, Membership, User } from "@/models";
+import { Beat, Dealership, Outlet, Membership, User, Route, Visit } from "@/models";
 import { AuthContext } from "@/types/auth";
 import {
   CreateBeatInput,
@@ -23,55 +23,40 @@ import {
 import { mapBeatToDTO } from "./mappers";
 
 export class BeatService {
-  public static async createBeat(
-    auth: AuthContext,
-    input: CreateBeatInput
-  ): Promise<BeatDTO> {
+  public static async createBeat(auth: AuthContext, input: CreateBeatInput): Promise<BeatDTO> {
     await connectToDatabase();
-
     requireRole(auth, ["MOTHER_COMPANY_ADMIN", "DEALERSHIP_ADMIN"]);
 
-    if (
-      auth.role === "DEALERSHIP_ADMIN" &&
-      input.dealershipId &&
-      input.dealershipId !== auth.membership.dealershipId
-    ) {
-      throw new ForbiddenError(
-        `Dealership Admin cannot create records for another dealership '${input.dealershipId}'.`
-      );
+    if (auth.role === "DEALERSHIP_ADMIN" && input.dealershipId && input.dealershipId !== auth.membership.dealershipId) {
+      throw new ForbiddenError(`Dealership Admin cannot create beats for another dealership '${input.dealershipId}'.`);
     }
 
-    const targetDealershipId =
-      auth.role === "DEALERSHIP_ADMIN"
-        ? auth.membership.dealershipId!
-        : input.dealershipId;
-
+    const targetDealershipId = auth.role === "DEALERSHIP_ADMIN" ? auth.membership.dealershipId! : input.dealershipId;
     requireDealershipAccess(auth, targetDealershipId);
 
-    const cleanBusinessId = auth.membership.businessId!;
-    const normalizedCode = input.beatCode.trim().toUpperCase();
+    const cleanBusinessId = auth.membership.businessId;
+    if (!cleanBusinessId) throw new ForbiddenError("Missing authoritative organization context.");
 
-    const existingCode = await Beat.findOne({
+    const dealership = await Dealership.findOne({
       dealershipId: targetDealershipId,
-      beatCode: normalizedCode,
+      businessId: cleanBusinessId,
+      status: "ACTIVE",
     }).lean();
+    if (!dealership) throw new NotFoundError(`Target dealership '${targetDealershipId}' is not active or does not exist.`);
 
-    if (existingCode) {
-      throw new ConflictError(
-        `A beat with code '${normalizedCode}' already exists in this dealership.`
-      );
-    }
+    const normalizedCode = input.beatCode.trim().toUpperCase();
+    const existingCode = await Beat.findOne({ dealershipId: targetDealershipId, beatCode: normalizedCode }).lean();
+    if (existingCode) throw new ConflictError(`A beat with code '${normalizedCode}' already exists in this dealership.`);
 
     if (input.outletIds && input.outletIds.length > 0) {
       const validOutlets = await Outlet.find({
         outletId: { $in: input.outletIds },
         dealershipId: targetDealershipId,
+        businessId: cleanBusinessId,
       }).select("outletId").lean();
 
       if (validOutlets.length !== input.outletIds.length) {
-        throw new ValidationError(
-          "One or more assigned outlets do not exist or belong to a different dealership."
-        );
+        throw new ValidationError("One or more assigned outlets do not exist or belong to a different dealership/organization.");
       }
     }
 
@@ -83,11 +68,8 @@ export class BeatService {
         role: "SALES_REPRESENTATIVE",
         status: "ACTIVE",
       }).lean();
-
       if (!srMembership) {
-        throw new ValidationError(
-          `Assigned SR '${input.assignedSrId}' is not an active SR in dealership '${targetDealershipId}'.`
-        );
+        throw new ValidationError(`Assigned SR '${input.assignedSrId}' is not an active SR in dealership '${targetDealershipId}'.`);
       }
     }
 
@@ -118,38 +100,31 @@ export class BeatService {
     query: BeatQueryInput
   ): Promise<{ items: BeatDTO[]; pagination: { total: number; page: number; limit: number; totalPages: number } }> {
     await connectToDatabase();
-
     const scope = resolveTenantScope(auth, query.dealershipId);
-    const mongoFilter: Record<string, any> = {
-      businessId: scope.businessId,
-      dealershipId: scope.dealershipFilter,
-    };
+
+    const andClauses: Record<string, any>[] = [
+      { businessId: scope.businessId },
+      { dealershipId: scope.dealershipFilter },
+    ];
 
     if (auth.role === "SALES_REPRESENTATIVE") {
-      mongoFilter.dealershipId = auth.membership.dealershipId;
-      mongoFilter.$or = [
-        { assignedSrId: auth.user.id },
-        { assignedSrId: { $exists: false } },
-        { assignedSrId: "" },
-        { assignedSrId: null },
-      ];
+      andClauses.push({ dealershipId: auth.membership.dealershipId });
+      andClauses.push({ assignedSrId: auth.user.id });
     } else if (query.assignedSrId) {
-      mongoFilter.assignedSrId = query.assignedSrId.trim();
+      andClauses.push({ assignedSrId: query.assignedSrId.trim() });
     }
 
-    if (query.day) {
-      mongoFilter.plannedVisitDays = query.day;
-    }
-
-    if (query.status && query.status !== "ALL") {
-      mongoFilter.status = query.status;
-    }
+    if (query.day) andClauses.push({ plannedVisitDays: query.day });
+    if (query.status && query.status !== "ALL") andClauses.push({ status: query.status });
 
     if (query.search && query.search.trim().length > 0) {
       const searchRegex = new RegExp(query.search.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
-      mongoFilter.$or = [{ name: searchRegex }, { beatCode: searchRegex }, { description: searchRegex }];
+      andClauses.push({
+        $or: [{ name: searchRegex }, { beatCode: searchRegex }, { description: searchRegex }],
+      });
     }
 
+    const mongoFilter = andClauses.length === 1 ? andClauses[0] : { $and: andClauses };
     const page = Math.max(1, query.page || 1);
     const limit = Math.min(100, Math.max(1, query.limit || 20));
     const skip = (page - 1) * limit;
@@ -160,39 +135,38 @@ export class BeatService {
     ]);
 
     const srIds = Array.from(new Set(items.map((i) => i.assignedSrId).filter(Boolean))) as string[];
-    const srUsers = srIds.length > 0
-      ? await User.find({ _id: { $in: srIds } }).select("name").lean()
-      : [];
+    const srUsers = srIds.length > 0 ? await User.find({ _id: { $in: srIds } }).select("name").lean() : [];
     const srNameMap = new Map(srUsers.map((u) => [u._id.toString(), u.name]));
 
     const dtos = items.map((doc) => {
       const dto = mapBeatToDTO(doc);
-      if (doc.assignedSrId) {
-        dto.assignedSrName = srNameMap.get(doc.assignedSrId) || "Unknown SR";
-      }
+      if (doc.assignedSrId) dto.assignedSrName = srNameMap.get(doc.assignedSrId) || "Unknown SR";
       return dto;
     });
 
     return {
       items: dtos,
-      pagination: {
-        total,
-        page,
-        limit,
-        totalPages: Math.ceil(total / limit) || 1,
-      },
+      pagination: { total, page, limit, totalPages: Math.ceil(total / limit) || 1 },
     };
   }
 
   public static async getBeatById(auth: AuthContext, beatId: string): Promise<BeatDTO> {
     await connectToDatabase();
+    const scope = resolveTenantScope(auth);
 
-    const beat = await Beat.findOne({ beatId }).lean();
-    if (!beat) {
-      throw new NotFoundError(`Beat '${beatId}' was not found.`);
+    const query: Record<string, any> = {
+      beatId,
+      businessId: scope.businessId,
+      dealershipId: scope.dealershipFilter,
+    };
+
+    if (auth.role === "SALES_REPRESENTATIVE") {
+      query.dealershipId = auth.membership.dealershipId;
+      query.assignedSrId = auth.user.id;
     }
 
-    requireDealershipAccess(auth, beat.dealershipId);
+    const beat = await Beat.findOne(query).lean();
+    if (!beat) throw new NotFoundError(`Beat '${beatId}' was not found in your authorized territory.`);
 
     const dto = mapBeatToDTO(beat);
     if (beat.assignedSrId && mongoose.isValidObjectId(beat.assignedSrId)) {
@@ -203,35 +177,28 @@ export class BeatService {
     return dto;
   }
 
-  public static async updateBeat(
-    auth: AuthContext,
-    beatId: string,
-    input: UpdateBeatInput
-  ): Promise<BeatDTO> {
+  public static async updateBeat(auth: AuthContext, beatId: string, input: UpdateBeatInput): Promise<BeatDTO> {
     await connectToDatabase();
-
     requireRole(auth, ["MOTHER_COMPANY_ADMIN", "DEALERSHIP_ADMIN"]);
+    const scope = resolveTenantScope(auth);
 
-    const beat = await Beat.findOne({ beatId });
-    if (!beat) {
-      throw new NotFoundError(`Beat '${beatId}' was not found.`);
-    }
-
-    requireDealershipAccess(auth, beat.dealershipId);
+    const beat = await Beat.findOne({
+      beatId,
+      businessId: scope.businessId,
+      dealershipId: scope.dealershipFilter,
+    });
+    if (!beat) throw new NotFoundError(`Beat '${beatId}' was not found in your organization.`);
 
     if (input.beatCode) {
       const normalizedCode = input.beatCode.trim().toUpperCase();
       if (normalizedCode !== beat.beatCode) {
         const existing = await Beat.findOne({
           dealershipId: beat.dealershipId,
+          businessId: beat.businessId,
           beatCode: normalizedCode,
           beatId: { $ne: beatId },
         }).lean();
-        if (existing) {
-          throw new ConflictError(
-            `A beat with code '${normalizedCode}' already exists in this dealership.`
-          );
-        }
+        if (existing) throw new ConflictError(`A beat with code '${normalizedCode}' already exists in this dealership.`);
         beat.beatCode = normalizedCode;
       }
     }
@@ -240,12 +207,11 @@ export class BeatService {
       const validOutlets = await Outlet.find({
         outletId: { $in: input.outletIds },
         dealershipId: beat.dealershipId,
+        businessId: beat.businessId,
       }).select("outletId").lean();
 
       if (validOutlets.length !== input.outletIds.length) {
-        throw new ValidationError(
-          "One or more assigned outlets do not exist or belong to a different dealership."
-        );
+        throw new ValidationError("One or more assigned outlets do not exist or belong to a different dealership/organization.");
       }
       beat.outletIds = input.outletIds;
     }
@@ -260,11 +226,7 @@ export class BeatService {
           role: "SALES_REPRESENTATIVE",
           status: "ACTIVE",
         }).lean();
-        if (!srMembership) {
-          throw new ValidationError(
-            `Assigned SR '${newSrId}' is not an active SR in dealership '${beat.dealershipId}'.`
-          );
-        }
+        if (!srMembership) throw new ValidationError(`Assigned SR '${newSrId}' is not an active SR in dealership '${beat.dealershipId}'.`);
         beat.assignedSrId = newSrId;
       } else {
         beat.assignedSrId = undefined;
@@ -278,7 +240,40 @@ export class BeatService {
 
     beat.updatedBy = auth.user.id;
     await beat.save();
-
     return mapBeatToDTO(beat);
+  }
+
+  public static async deleteBeat(auth: AuthContext, beatId: string): Promise<{ success: boolean; message: string }> {
+    await connectToDatabase();
+    requireRole(auth, ["MOTHER_COMPANY_ADMIN", "DEALERSHIP_ADMIN"]);
+    const scope = resolveTenantScope(auth);
+
+    const beat = await Beat.findOne({
+      beatId,
+      businessId: scope.businessId,
+      dealershipId: scope.dealershipFilter,
+    });
+    if (!beat) throw new NotFoundError(`Beat '${beatId}' was not found in your organization.`);
+
+    const [referencingRoute, pendingVisit] = await Promise.all([
+      Route.findOne({ dealershipId: beat.dealershipId, beatId, status: "ACTIVE" }).lean(),
+      Visit.findOne({ dealershipId: beat.dealershipId, beatId, status: { $in: ["PLANNED", "IN_PROGRESS"] } }).lean(),
+    ]);
+
+    if (pendingVisit) {
+      throw new ConflictError("Cannot delete or deactivate beat with active or planned field visits. Reassign or cancel visits first.");
+    }
+
+    if (referencingRoute) {
+      beat.status = "INACTIVE";
+      beat.updatedBy = auth.user.id;
+      await beat.save();
+      return { success: true, message: `Beat '${beatId}' is referenced by active route '${referencingRoute.routeCode}' and has been safely deactivated.` };
+    }
+
+    beat.status = "INACTIVE";
+    beat.updatedBy = auth.user.id;
+    await beat.save();
+    return { success: true, message: `Beat '${beatId}' successfully deactivated.` };
   }
 }

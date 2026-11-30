@@ -15,6 +15,7 @@ export function mapOutletToDTO(doc: any): OutletDTO {
     assignedSrId: doc.assignedSrId,
     latitude: doc.latitude,
     longitude: doc.longitude,
+    location: doc.location || null,
     status: doc.status,
     createdAt: doc.createdAt instanceof Date ? doc.createdAt.toISOString() : String(doc.createdAt || ""),
     updatedAt: doc.updatedAt instanceof Date ? doc.updatedAt.toISOString() : String(doc.updatedAt || ""),

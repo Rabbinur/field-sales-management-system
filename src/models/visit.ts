@@ -174,5 +174,15 @@ VisitSchema.index({ dealershipId: 1, srId: 1, plannedDate: 1 });
 VisitSchema.index({ srId: 1, status: 1 }); // Quick lookup for active check-ins
 VisitSchema.index({ outletId: 1, createdAt: -1 }); // Outlet visit history
 
+// Database-enforced concurrency constraint: At most ONE active (IN_PROGRESS) visit per SR
+VisitSchema.index(
+  { srId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { status: "IN_PROGRESS" },
+    name: "unique_active_visit_per_sr",
+  }
+);
+
 export const Visit: Model<VisitDocument> =
   mongoose.models.Visit || mongoose.model<VisitDocument>("Visit", VisitSchema);

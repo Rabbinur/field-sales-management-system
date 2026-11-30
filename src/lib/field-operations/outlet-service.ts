@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import mongoose from "mongoose";
 import { connectToDatabase } from "@/lib/db/mongodb";
-import { Outlet, Dealership, Membership, User } from "@/models";
+import { Outlet, Dealership, Membership, User, Route, Visit } from "@/models";
 import { AuthContext } from "@/types/auth";
 import {
   CreateOutletInput,
@@ -22,66 +22,46 @@ import {
 } from "@/lib/auth/errors";
 import { mapOutletToDTO } from "./mappers";
 
-export class OutletService {
-  public static async createOutlet(
-    auth: AuthContext,
-    input: CreateOutletInput
-  ): Promise<OutletDTO> {
-    await connectToDatabase();
+function buildLocation(lat?: number | null, lng?: number | null) {
+  if (lat !== null && lat !== undefined && lng !== null && lng !== undefined) {
+    if (lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+      throw new ValidationError("Invalid coordinates: latitude must be in [-90, 90], longitude in [-180, 180].");
+    }
+    return { type: "Point" as const, coordinates: [lng, lat] as [number, number] };
+  }
+  return null;
+}
 
-    // 1. Authorization: Only Admins can create outlets
+export class OutletService {
+  public static async createOutlet(auth: AuthContext, input: CreateOutletInput): Promise<OutletDTO> {
+    await connectToDatabase();
     requireRole(auth, ["MOTHER_COMPANY_ADMIN", "DEALERSHIP_ADMIN"]);
 
-    // 2. Resolve authoritative dealership & tenant boundaries
-    if (
-      auth.role === "DEALERSHIP_ADMIN" &&
-      input.dealershipId &&
-      input.dealershipId !== auth.membership.dealershipId
-    ) {
-      throw new ForbiddenError(
-        `Dealership Admin cannot create records for another dealership '${input.dealershipId}'.`
-      );
+    if (auth.role === "DEALERSHIP_ADMIN" && input.dealershipId && input.dealershipId !== auth.membership.dealershipId) {
+      throw new ForbiddenError(`Dealership Admin cannot create records for another dealership '${input.dealershipId}'.`);
     }
 
-    const targetDealershipId =
-      auth.role === "DEALERSHIP_ADMIN"
-        ? auth.membership.dealershipId!
-        : input.dealershipId;
-
+    const targetDealershipId = auth.role === "DEALERSHIP_ADMIN" ? auth.membership.dealershipId! : input.dealershipId;
     requireDealershipAccess(auth, targetDealershipId);
 
     const cleanBusinessId = auth.membership.businessId;
-    if (!cleanBusinessId) {
-      throw new ForbiddenError("Missing authoritative organization context.");
-    }
+    if (!cleanBusinessId) throw new ForbiddenError("Missing authoritative organization context.");
 
-    // 3. Verify Dealership exists and is ACTIVE
     const dealership = await Dealership.findOne({
       dealershipId: targetDealershipId,
       businessId: cleanBusinessId,
       status: "ACTIVE",
     }).lean();
-
     if (!dealership) {
-      throw new NotFoundError(
-        `Target dealership '${targetDealershipId}' is not active or does not exist.`
-      );
+      throw new NotFoundError(`Target dealership '${targetDealershipId}' is not active or does not exist.`);
     }
 
-    // 4. Verify unique outletCode within this dealership
     const normalizedCode = input.outletCode.trim().toUpperCase();
-    const existingCode = await Outlet.findOne({
-      dealershipId: targetDealershipId,
-      outletCode: normalizedCode,
-    }).lean();
-
+    const existingCode = await Outlet.findOne({ dealershipId: targetDealershipId, outletCode: normalizedCode }).lean();
     if (existingCode) {
-      throw new ConflictError(
-        `An outlet with code '${normalizedCode}' already exists in this dealership.`
-      );
+      throw new ConflictError(`An outlet with code '${normalizedCode}' already exists in this dealership.`);
     }
 
-    // 5. If assignedSrId is provided, verify SR belongs to the same dealership
     if (input.assignedSrId && input.assignedSrId.trim().length > 0) {
       const srMembership = await Membership.findOne({
         userId: input.assignedSrId.trim(),
@@ -90,18 +70,15 @@ export class OutletService {
         role: "SALES_REPRESENTATIVE",
         status: "ACTIVE",
       }).lean();
-
       if (!srMembership) {
-        throw new ValidationError(
-          `Assigned Sales Representative '${input.assignedSrId}' is not an active SR in dealership '${targetDealershipId}'.`
-        );
+        throw new ValidationError(`Assigned Sales Representative '${input.assignedSrId}' is not an active SR in dealership '${targetDealershipId}'.`);
       }
     }
 
-    // 6. Generate collision-safe outletId
     const baseSlug = normalizedCode.toLowerCase().replace(/[^a-z0-9]/g, "-");
     const cryptoSuffix = crypto.randomUUID().slice(0, 8);
     const outletId = `out-${baseSlug}-${cryptoSuffix}`;
+    const location = buildLocation(input.latitude, input.longitude);
 
     const newOutlet = await Outlet.create({
       outletId,
@@ -116,6 +93,7 @@ export class OutletService {
       assignedSrId: input.assignedSrId?.trim() || undefined,
       latitude: input.latitude ?? null,
       longitude: input.longitude ?? null,
+      location,
       status: input.status || "ACTIVE",
       createdBy: auth.user.id,
       updatedBy: auth.user.id,
@@ -129,40 +107,50 @@ export class OutletService {
     query: OutletQueryInput
   ): Promise<{ items: OutletDTO[]; pagination: { total: number; page: number; limit: number; totalPages: number } }> {
     await connectToDatabase();
-
     const scope = resolveTenantScope(auth, query.dealershipId);
 
-    const mongoFilter: Record<string, any> = {
-      businessId: scope.businessId,
-      dealershipId: scope.dealershipFilter,
-    };
+    // Compose filters using strict $and query composition to prevent search bypass
+    const andClauses: Record<string, any>[] = [
+      { businessId: scope.businessId },
+      { dealershipId: scope.dealershipFilter },
+    ];
 
     if (auth.role === "SALES_REPRESENTATIVE") {
-      mongoFilter.dealershipId = auth.membership.dealershipId;
-      mongoFilter.$or = [
-        { assignedSrId: auth.user.id },
-        { assignedSrId: { $exists: false } },
-        { assignedSrId: "" },
-        { assignedSrId: null },
-      ];
+      andClauses.push({ dealershipId: auth.membership.dealershipId });
+      // SR must only access assigned outlets
+      andClauses.push({ assignedSrId: auth.user.id });
     } else if (query.assignedSrId) {
-      mongoFilter.assignedSrId = query.assignedSrId.trim();
+      andClauses.push({ assignedSrId: query.assignedSrId.trim() });
     }
 
     if (query.status && query.status !== "ALL") {
-      mongoFilter.status = query.status;
+      andClauses.push({ status: query.status });
+    }
+
+    if (query.nearLng !== undefined && query.nearLat !== undefined) {
+      andClauses.push({
+        location: {
+          $nearSphere: {
+            $geometry: { type: "Point", coordinates: [query.nearLng, query.nearLat] },
+            ...(query.maxDistanceMeters ? { $maxDistance: query.maxDistanceMeters } : {}),
+          },
+        },
+      });
     }
 
     if (query.search && query.search.trim().length > 0) {
       const searchRegex = new RegExp(query.search.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
-      mongoFilter.$or = [
-        { name: searchRegex },
-        { outletCode: searchRegex },
-        { ownerName: searchRegex },
-        { phone: searchRegex },
-      ];
+      andClauses.push({
+        $or: [
+          { name: searchRegex },
+          { outletCode: searchRegex },
+          { ownerName: searchRegex },
+          { phone: searchRegex },
+        ],
+      });
     }
 
+    const mongoFilter = andClauses.length === 1 ? andClauses[0] : { $and: andClauses };
     const page = Math.max(1, query.page || 1);
     const limit = Math.min(100, Math.max(1, query.limit || 20));
     const skip = (page - 1) * limit;
@@ -188,29 +176,28 @@ export class OutletService {
 
     return {
       items: dtos,
-      pagination: {
-        total,
-        page,
-        limit,
-        totalPages: Math.ceil(total / limit) || 1,
-      },
+      pagination: { total, page, limit, totalPages: Math.ceil(total / limit) || 1 },
     };
   }
 
   public static async getOutletById(auth: AuthContext, outletId: string): Promise<OutletDTO> {
     await connectToDatabase();
+    const scope = resolveTenantScope(auth);
 
-    const outlet = await Outlet.findOne({ outletId }).lean();
-    if (!outlet) {
-      throw new NotFoundError(`Outlet '${outletId}' was not found.`);
-    }
-
-    requireDealershipAccess(auth, outlet.dealershipId);
+    const query: Record<string, any> = {
+      outletId,
+      businessId: scope.businessId,
+      dealershipId: scope.dealershipFilter,
+    };
 
     if (auth.role === "SALES_REPRESENTATIVE") {
-      if (outlet.dealershipId !== auth.membership.dealershipId) {
-        throw new ForbiddenError("You are not authorized to view this outlet.");
-      }
+      query.dealershipId = auth.membership.dealershipId;
+      query.assignedSrId = auth.user.id;
+    }
+
+    const outlet = await Outlet.findOne(query).lean();
+    if (!outlet) {
+      throw new NotFoundError(`Outlet '${outletId}' was not found in your authorized territory.`);
     }
 
     const dto = mapOutletToDTO(outlet);
@@ -222,35 +209,28 @@ export class OutletService {
     return dto;
   }
 
-  public static async updateOutlet(
-    auth: AuthContext,
-    outletId: string,
-    input: UpdateOutletInput
-  ): Promise<OutletDTO> {
+  public static async updateOutlet(auth: AuthContext, outletId: string, input: UpdateOutletInput): Promise<OutletDTO> {
     await connectToDatabase();
-
     requireRole(auth, ["MOTHER_COMPANY_ADMIN", "DEALERSHIP_ADMIN"]);
+    const scope = resolveTenantScope(auth);
 
-    const outlet = await Outlet.findOne({ outletId });
-    if (!outlet) {
-      throw new NotFoundError(`Outlet '${outletId}' was not found.`);
-    }
-
-    requireDealershipAccess(auth, outlet.dealershipId);
+    const outlet = await Outlet.findOne({
+      outletId,
+      businessId: scope.businessId,
+      dealershipId: scope.dealershipFilter,
+    });
+    if (!outlet) throw new NotFoundError(`Outlet '${outletId}' was not found in your organization.`);
 
     if (input.outletCode) {
       const normalizedCode = input.outletCode.trim().toUpperCase();
       if (normalizedCode !== outlet.outletCode) {
         const existing = await Outlet.findOne({
           dealershipId: outlet.dealershipId,
+          businessId: outlet.businessId,
           outletCode: normalizedCode,
           outletId: { $ne: outletId },
         }).lean();
-        if (existing) {
-          throw new ConflictError(
-            `An outlet with code '${normalizedCode}' already exists in this dealership.`
-          );
-        }
+        if (existing) throw new ConflictError(`An outlet with code '${normalizedCode}' already exists in this dealership.`);
         outlet.outletCode = normalizedCode;
       }
     }
@@ -265,11 +245,7 @@ export class OutletService {
           role: "SALES_REPRESENTATIVE",
           status: "ACTIVE",
         }).lean();
-        if (!srMembership) {
-          throw new ValidationError(
-            `Assigned SR '${newSrId}' is not an active SR in dealership '${outlet.dealershipId}'.`
-          );
-        }
+        if (!srMembership) throw new ValidationError(`Assigned SR '${newSrId}' is not an active SR in dealership '${outlet.dealershipId}'.`);
         outlet.assignedSrId = newSrId;
       } else {
         outlet.assignedSrId = undefined;
@@ -283,11 +259,51 @@ export class OutletService {
     if (input.address) outlet.address = input.address.trim();
     if (input.latitude !== undefined) outlet.latitude = input.latitude;
     if (input.longitude !== undefined) outlet.longitude = input.longitude;
+
+    if (input.latitude !== undefined || input.longitude !== undefined) {
+      const lat = input.latitude !== undefined ? input.latitude : outlet.latitude;
+      const lng = input.longitude !== undefined ? input.longitude : outlet.longitude;
+      outlet.location = buildLocation(lat, lng);
+    }
     if (input.status) outlet.status = input.status;
 
     outlet.updatedBy = auth.user.id;
     await outlet.save();
-
     return mapOutletToDTO(outlet);
+  }
+
+  public static async deleteOutlet(auth: AuthContext, outletId: string): Promise<{ success: boolean; message: string }> {
+    await connectToDatabase();
+    requireRole(auth, ["MOTHER_COMPANY_ADMIN", "DEALERSHIP_ADMIN"]);
+    const scope = resolveTenantScope(auth);
+
+    const outlet = await Outlet.findOne({
+      outletId,
+      businessId: scope.businessId,
+      dealershipId: scope.dealershipFilter,
+    });
+    if (!outlet) throw new NotFoundError(`Outlet '${outletId}' was not found in your organization.`);
+
+    // Safe referential integrity: check active routes and pending visits
+    const [referencingRoute, pendingVisit] = await Promise.all([
+      Route.findOne({ dealershipId: outlet.dealershipId, "outlets.outletId": outletId, status: "ACTIVE" }).lean(),
+      Visit.findOne({ dealershipId: outlet.dealershipId, outletId, status: { $in: ["PLANNED", "IN_PROGRESS"] } }).lean(),
+    ]);
+
+    if (pendingVisit) {
+      throw new ConflictError("Cannot delete or deactivate outlet with active or planned field visits. Reassign or cancel visits first.");
+    }
+
+    if (referencingRoute) {
+      outlet.status = "INACTIVE";
+      outlet.updatedBy = auth.user.id;
+      await outlet.save();
+      return { success: true, message: `Outlet '${outletId}' is referenced by active route '${referencingRoute.routeCode}' and has been safely deactivated.` };
+    }
+
+    outlet.status = "INACTIVE";
+    outlet.updatedBy = auth.user.id;
+    await outlet.save();
+    return { success: true, message: `Outlet '${outletId}' successfully deactivated.` };
   }
 }

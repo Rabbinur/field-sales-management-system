@@ -164,6 +164,10 @@ describe("Phase 4: Field Operations API Integration Test Suite", () => {
     it("POST /api/beats rejects cross-dealership outlet assignment", async () => {
       vi.spyOn(authContextModule, "getAuthContext").mockResolvedValue(motherAdminAuth);
 
+      vi.spyOn(Dealership, "findOne").mockReturnValue({
+        lean: vi.fn().mockResolvedValue({ dealershipId: "dlr-1", status: "ACTIVE" }),
+      } as any);
+
       vi.spyOn(Beat, "findOne").mockReturnValue({
         lean: vi.fn().mockResolvedValue(null),
       } as any);
@@ -207,15 +211,21 @@ describe("Phase 4: Field Operations API Integration Test Suite", () => {
         visitId: "vst-001",
         outletId: "out-1",
         dealershipId: "dlr-1",
+        businessId: "mother-company-corp",
         srId: "usr-sr-01",
         status: "PLANNED",
-        save: vi.fn().mockResolvedValue(true),
       };
 
       vi.spyOn(Visit, "findOne")
         .mockResolvedValueOnce(mockVisit as any)
         .mockReturnValueOnce({ lean: vi.fn().mockResolvedValue(null) } as any)
-        .mockReturnValueOnce({ lean: vi.fn().mockResolvedValue(mockVisit) } as any);
+        .mockReturnValueOnce({ lean: vi.fn().mockResolvedValue({ ...mockVisit, status: "IN_PROGRESS" }) } as any);
+
+      vi.spyOn(Visit, "findOneAndUpdate").mockResolvedValue({
+        ...mockVisit,
+        status: "IN_PROGRESS",
+        checkIn: { timestamp: new Date() },
+      } as any);
 
       vi.spyOn(Outlet, "findOne").mockReturnValue({
         select: vi.fn().mockReturnValue({ lean: vi.fn().mockResolvedValue({ name: "Outlet 1" }) }),
@@ -235,7 +245,7 @@ describe("Phase 4: Field Operations API Integration Test Suite", () => {
 
       expect(res.status).toBe(200);
       expect(body.success).toBe(true);
-      expect(mockVisit.status).toBe("IN_PROGRESS");
+      expect(body.data.status).toBe("IN_PROGRESS");
     });
 
     it("POST /api/visits/[id]/check-out records duration and notes", async () => {
@@ -246,17 +256,23 @@ describe("Phase 4: Field Operations API Integration Test Suite", () => {
         visitId: "vst-003",
         outletId: "out-1",
         dealershipId: "dlr-1",
+        businessId: "mother-company-corp",
         srId: "usr-sr-01",
         status: "IN_PROGRESS",
         checkIn: { timestamp: new Date(Date.now() - 30 * 60000) },
         durationMinutes: 0,
         notes: "",
-        save: vi.fn().mockResolvedValue(true),
       };
 
       vi.spyOn(Visit, "findOne")
         .mockResolvedValueOnce(mockVisit as any)
-        .mockReturnValueOnce({ lean: vi.fn().mockResolvedValue(mockVisit) } as any);
+        .mockReturnValueOnce({ lean: vi.fn().mockResolvedValue({ ...mockVisit, status: "COMPLETED", durationMinutes: 30 }) } as any);
+
+      vi.spyOn(Visit, "findOneAndUpdate").mockResolvedValue({
+        ...mockVisit,
+        status: "COMPLETED",
+        durationMinutes: 30,
+      } as any);
 
       vi.spyOn(Outlet, "findOne").mockReturnValue({
         select: vi.fn().mockReturnValue({ lean: vi.fn().mockResolvedValue({ name: "Outlet 1" }) }),
@@ -279,8 +295,8 @@ describe("Phase 4: Field Operations API Integration Test Suite", () => {
 
       expect(res.status).toBe(200);
       expect(body.success).toBe(true);
-      expect(mockVisit.status).toBe("COMPLETED");
-      expect(mockVisit.durationMinutes).toBeGreaterThanOrEqual(29);
+      expect(body.data.status).toBe("COMPLETED");
+      expect(body.data.durationMinutes).toBeGreaterThanOrEqual(29);
     });
   });
 

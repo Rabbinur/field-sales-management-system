@@ -25,8 +25,8 @@ export async function connectToDatabase(): Promise<typeof mongoose> {
   if (!cached!.promise) {
     const opts: mongoose.ConnectOptions = {
       bufferCommands: false,
-      serverSelectionTimeoutMS: 5000, // 5s timeout to prevent requests from hanging
-      connectTimeoutMS: 10000,
+      serverSelectionTimeoutMS: 15000, // 15s timeout for resilient Atlas connectivity
+      connectTimeoutMS: 20000,
     };
 
     cached!.promise = mongoose.connect(env.MONGODB_URI, opts).then((mongooseInstance) => {
