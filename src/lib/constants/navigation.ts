@@ -94,6 +94,12 @@ export const navigationSections: NavSection[] = [
         icon: "Settings",
         isPlaceholder: true,
       },
+      {
+        title: "ERP Integration",
+        href: "/settings/erp",
+        icon: "ShieldCheck",
+        badge: "Mock ERP",
+      },
     ],
   },
 ];

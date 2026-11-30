@@ -17,6 +17,7 @@ import {
   BarChart3,
   Bell,
   Settings,
+  ShieldCheck,
   LucideIcon,
 } from "lucide-react";
 import { navigationSections } from "@/lib/constants/navigation";
@@ -37,6 +38,7 @@ const iconMap: Record<string, LucideIcon> = {
   BarChart3,
   Bell,
   Settings,
+  ShieldCheck,
 };
 
 export function MobileSidebar() {

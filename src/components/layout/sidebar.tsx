@@ -39,6 +39,7 @@ const iconMap: Record<string, LucideIcon> = {
   BarChart3,
   Bell,
   Settings,
+  ShieldCheck,
 };
 
 export function Sidebar() {
