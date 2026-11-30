@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { IDealership } from "@/types/dealership";
 import { UserRole } from "@/types/auth";
+import { DealershipAddressFields } from "./dealership-address-fields";
 
 interface EditDealershipDialogProps {
   isOpen: boolean;
@@ -265,74 +266,15 @@ export function EditDealershipDialog({
             </div>
           </div>
 
-          <div className="pt-2 border-t border-border/60">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-3">
-              Location & Jurisdiction
-            </h4>
-            <div className="space-y-3">
-              <div>
-                <label className="text-xs font-semibold text-slate-700 block mb-1">
-                  Physical Address *
-                </label>
-                <Input
-                  name="address"
-                  value={formData.address}
-                  onChange={handleChange}
-                  required
-                  disabled={isSubmitting}
-                  className="h-9 text-xs"
-                  data-testid="input-edit-address"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                <div>
-                  <label className="text-xs font-semibold text-slate-700 block mb-1">
-                    City *
-                  </label>
-                  <Input
-                    name="city"
-                    value={formData.city}
-                    onChange={handleChange}
-                    required
-                    disabled={isSubmitting}
-                    className="h-9 text-xs"
-                    data-testid="input-edit-city"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-xs font-semibold text-slate-700 block mb-1">
-                    District *
-                  </label>
-                  <Input
-                    name="district"
-                    value={formData.district}
-                    onChange={handleChange}
-                    required
-                    disabled={isSubmitting}
-                    className="h-9 text-xs"
-                    data-testid="input-edit-district"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-xs font-semibold text-slate-700 block mb-1">
-                    Region *
-                  </label>
-                  <Input
-                    name="region"
-                    value={formData.region}
-                    onChange={handleChange}
-                    required
-                    disabled={isSubmitting}
-                    className="h-9 text-xs"
-                    data-testid="input-edit-region"
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
+          <DealershipAddressFields
+            address={formData.address}
+            city={formData.city}
+            district={formData.district}
+            region={formData.region}
+            onChange={handleChange}
+            disabled={isSubmitting}
+            testIdPrefix="edit"
+          />
 
           {/* Footer Actions */}
           <div className="flex items-center justify-end gap-2 pt-4 border-t border-border">

@@ -254,6 +254,14 @@ async function seed() {
   const routesCollection = db.collection("routes");
   const visitsCollection = db.collection("visits");
 
+  // Clean up any dynamic/temporary records from past test runs
+  await visitsCollection.deleteMany({ visitId: { $nin: ["vst-seed-today-01", "vst-seed-past-01"] } });
+  await visitsCollection.updateOne(
+    { visitId: "vst-seed-today-01" },
+    { $unset: { checkIn: "", checkOut: "" } }
+  );
+  await outletsCollection.deleteMany({ outletId: { $nin: ["out-dhk-01", "out-dhk-02", "out-ctg-01"] } });
+
   await outletsCollection.createIndex({ dealershipId: 1, outletCode: 1 }, { unique: true });
   await beatsCollection.createIndex({ dealershipId: 1, beatCode: 1 }, { unique: true });
   await routesCollection.createIndex({ dealershipId: 1, routeCode: 1 }, { unique: true });

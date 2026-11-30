@@ -14,6 +14,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Loader2, Calendar, AlertCircle } from "lucide-react";
+import { BeatScheduleSelector } from "./beat-schedule-selector";
 
 interface CreateBeatDialogProps {
   open: boolean;
@@ -22,16 +23,6 @@ interface CreateBeatDialogProps {
   defaultDealershipId?: string;
   dealershipsList?: Array<{ id: string; name: string }>;
 }
-
-const ALL_DAYS: WeekDay[] = [
-  "MONDAY",
-  "TUESDAY",
-  "WEDNESDAY",
-  "THURSDAY",
-  "FRIDAY",
-  "SATURDAY",
-  "SUNDAY",
-];
 
 export function CreateBeatDialog({
   open,
@@ -165,7 +156,7 @@ export function CreateBeatDialog({
       onSuccess(data.beat);
       onOpenChange(false);
 
-      // Reset
+      // Reset form
       setName("");
       setBeatCode("");
       setDescription("");
@@ -192,7 +183,7 @@ export function CreateBeatDialog({
             <div>
               <DialogTitle>Create Field Beat</DialogTitle>
               <DialogDescription>
-                Define a recurring cluster of customer outlets for scheduled Sales Rep field visits.
+                Define a recurring coverage beat with assigned visit days and customer outlets.
               </DialogDescription>
             </div>
           </div>
@@ -279,69 +270,14 @@ export function CreateBeatDialog({
             />
           </div>
 
-          {/* Planned Visit Days */}
-          <div>
-            <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-2">
-              Planned Visit Days *
-            </label>
-            <div className="flex flex-wrap gap-2">
-              {ALL_DAYS.map((day) => {
-                const isSelected = plannedVisitDays.includes(day);
-                return (
-                  <button
-                    key={day}
-                    type="button"
-                    onClick={() => toggleDay(day)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
-                      isSelected
-                        ? "bg-indigo-600 border-indigo-500 text-white"
-                        : "bg-slate-900 border-slate-700 text-slate-400 hover:border-slate-500"
-                    }`}
-                  >
-                    {day.slice(0, 3)}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Outlet Selector */}
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                Assign Outlets ({selectedOutletIds.length} Selected)
-              </label>
-            </div>
-            {availableOutlets.length === 0 ? (
-              <p className="text-xs text-slate-500 italic">No outlets available in this dealership.</p>
-            ) : (
-              <div className="max-h-40 overflow-y-auto space-y-1.5 p-2 bg-slate-900 border border-slate-800 rounded-lg">
-                {availableOutlets.map((outlet) => {
-                  const isChecked = selectedOutletIds.includes(outlet.outletId);
-                  return (
-                    <label
-                      key={outlet.outletId}
-                      className="flex items-center justify-between p-2 rounded hover:bg-slate-800 cursor-pointer text-xs"
-                    >
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="checkbox"
-                          checked={isChecked}
-                          onChange={() => toggleOutlet(outlet.outletId)}
-                          className="rounded border-slate-700 text-indigo-600"
-                        />
-                        <span className="font-medium text-slate-200">{outlet.name}</span>
-                        <span className="text-slate-500">({outlet.outletCode})</span>
-                      </div>
-                      <span className="text-slate-400 text-[11px] truncate max-w-[150px]">
-                        {outlet.address}
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+          {/* Planned Visit Days and Outlets Selector */}
+          <BeatScheduleSelector
+            plannedVisitDays={plannedVisitDays}
+            onToggleDay={toggleDay}
+            availableOutlets={availableOutlets}
+            selectedOutletIds={selectedOutletIds}
+            onToggleOutlet={toggleOutlet}
+          />
 
           <DialogFooter className="pt-4 border-t border-slate-800">
             <Button

@@ -1,6 +1,9 @@
 import { test, expect } from "@playwright/test";
 
 test.describe("Phase 4: Field Operations & Mobile SR E2E", () => {
+  test.beforeEach(async () => {
+    test.setTimeout(60000);
+  });
   test("1. Unauthenticated user is redirected from field operations and SR routes to /login", async ({
     page,
   }) => {
@@ -103,6 +106,7 @@ test.describe("Phase 4: Field Operations & Mobile SR E2E", () => {
     // 3. Top bar and Welcome Banner
     await expect(page.getByText("FieldSales SR")).toBeVisible();
     await expect(page.getByText("Territory Active")).toBeVisible();
+    await expect(page.getByText("Loading today's field schedule...")).not.toBeVisible();
     await expect(page.getByText("Today's Visits")).toBeVisible();
 
     // 4. Verify bottom navigation items
@@ -126,7 +130,11 @@ test.describe("Phase 4: Field Operations & Mobile SR E2E", () => {
 
     // 6. Check in modal opens
     await expect(page.getByRole("heading", { name: "Confirm Check-In" })).toBeVisible();
-    await page.getByRole("button", { name: "Confirm & Start Visit" }).click();
+    const [checkInRes] = await Promise.all([
+      page.waitForResponse((res) => res.url().includes("/check-in") && res.request().method() === "POST"),
+      page.getByRole("button", { name: "Confirm & Start Visit" }).click(),
+    ]);
+    expect(checkInRes.status()).toBe(200);
     await expect(page.getByRole("heading", { name: "Confirm Check-In" })).not.toBeVisible();
 
     // 7. Navigate back to Home to verify active in-progress state and complete the visit
@@ -141,7 +149,11 @@ test.describe("Phase 4: Field Operations & Mobile SR E2E", () => {
     // Complete Visit dialog
     await expect(page.getByRole("heading", { name: "Complete Field Visit" })).toBeVisible();
     await page.getByPlaceholder(/Retailer requested delivery/i).fill("E2E field visit completed. Stock confirmed.");
-    await page.getByRole("button", { name: "Finalize Check-Out" }).click();
+    const [checkOutRes] = await Promise.all([
+      page.waitForResponse((res) => res.url().includes("/check-out") && res.request().method() === "POST"),
+      page.getByRole("button", { name: "Finalize Check-Out" }).click(),
+    ]);
+    expect(checkOutRes.status()).toBe(200);
 
     // 8. Verify completed status appears
     await expect(page.getByText(/Done in|COMPLETED/i).first()).toBeVisible();

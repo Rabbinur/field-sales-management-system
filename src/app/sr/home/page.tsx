@@ -7,17 +7,16 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
   MapPin,
-  Clock,
   CheckCircle2,
   AlertCircle,
-  Calendar,
-  ChevronRight,
   Loader2,
   RefreshCw,
   Sparkles,
 } from "lucide-react";
 import { SrCheckInDialog } from "@/features/sr-mobile/components/sr-check-in-dialog";
 import { SrCheckOutDialog } from "@/features/sr-mobile/components/sr-check-out-dialog";
+import { SrActiveVisitBanner } from "@/features/sr-mobile/components/sr-active-visit-banner";
+import { SrKpiGrid } from "@/features/sr-mobile/components/sr-kpi-grid";
 
 export default function SrHomePage() {
   const [summary, setSummary] = React.useState<SrDashboardSummaryDTO | null>(null);
@@ -106,95 +105,16 @@ export default function SrHomePage() {
         </div>
       </div>
 
-      {/* ACTIVE VISIT CALLOUT BANNER (If Visit in progress) */}
+      {/* ACTIVE VISIT CALLOUT BANNER */}
       {summary.activeVisit && (
-        <div className="p-4 bg-gradient-to-r from-amber-950/60 to-slate-900 border border-amber-500/40 rounded-2xl shadow-lg relative overflow-hidden">
-          <div className="flex items-center gap-2 mb-2">
-            <span className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-ping inline-block" />
-            <span className="text-xs font-bold text-amber-300 uppercase tracking-wider">
-              Visit Currently In Progress
-            </span>
-          </div>
-
-          <h3 className="font-bold text-white text-base">
-            {summary.activeVisit.outletName || "Target Outlet"}
-          </h3>
-          <p className="text-xs text-slate-300 mt-0.5 truncate">
-            {summary.activeVisit.outletAddress || summary.activeVisit.outletCode}
-          </p>
-
-          <div className="flex items-center justify-between mt-3 pt-3 border-t border-amber-500/20">
-            <span className="text-[11px] text-amber-200/80">
-              Checked In:{" "}
-              {summary.activeVisit.checkIn?.timestamp
-                ? new Date(summary.activeVisit.checkIn.timestamp).toLocaleTimeString([], {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })
-                : "Active"}
-            </span>
-
-            <Button
-              size="sm"
-              onClick={() => setCheckOutVisit(summary.activeVisit)}
-              className="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs h-9 px-4 rounded-xl shadow-md"
-            >
-              Complete Visit
-            </Button>
-          </div>
-        </div>
+        <SrActiveVisitBanner
+          activeVisit={summary.activeVisit}
+          onCompleteClick={setCheckOutVisit}
+        />
       )}
 
       {/* KPI 4-Grid */}
-      <div className="grid grid-cols-2 gap-2.5">
-        <div className="bg-slate-900 p-3 rounded-xl border border-slate-800 flex items-center gap-3">
-          <div className="p-2.5 rounded-lg bg-blue-500/10 text-blue-400">
-            <Calendar className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="text-xl font-bold text-white leading-tight">
-              {summary.metrics.todayPlannedCount}
-            </div>
-            <div className="text-[11px] text-slate-400">Today&apos;s Visits</div>
-          </div>
-        </div>
-
-        <div className="bg-slate-900 p-3 rounded-xl border border-slate-800 flex items-center gap-3">
-          <div className="p-2.5 rounded-lg bg-emerald-500/10 text-emerald-400">
-            <CheckCircle2 className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="text-xl font-bold text-emerald-400 leading-tight">
-              {summary.metrics.completedCount}
-            </div>
-            <div className="text-[11px] text-slate-400">Completed</div>
-          </div>
-        </div>
-
-        <div className="bg-slate-900 p-3 rounded-xl border border-slate-800 flex items-center gap-3">
-          <div className="p-2.5 rounded-lg bg-amber-500/10 text-amber-400">
-            <Clock className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="text-xl font-bold text-amber-400 leading-tight">
-              {summary.metrics.inProgressCount}
-            </div>
-            <div className="text-[11px] text-slate-400">In Progress</div>
-          </div>
-        </div>
-
-        <div className="bg-slate-900 p-3 rounded-xl border border-slate-800 flex items-center gap-3">
-          <div className="p-2.5 rounded-lg bg-slate-800 text-slate-400">
-            <MapPin className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="text-xl font-bold text-slate-300 leading-tight">
-              {summary.metrics.pendingCount}
-            </div>
-            <div className="text-[11px] text-slate-400">Pending</div>
-          </div>
-        </div>
-      </div>
+      <SrKpiGrid metrics={summary.metrics} />
 
       {/* Assigned Beats Quick Pills */}
       {summary.assignedBeats.length > 0 && (
@@ -218,112 +138,103 @@ export default function SrHomePage() {
         </div>
       )}
 
-      {/* Today's Planned Visits List */}
-      <div className="space-y-2 pt-2">
+      {/* Today's Scheduled Visits Header & List */}
+      <div className="space-y-2 pt-1">
         <div className="flex items-center justify-between">
-          <h3 className="text-sm font-bold text-white">Today&apos;s Visit Schedule</h3>
-          <Link
-            href="/sr/visits"
-            className="text-xs font-semibold text-blue-400 hover:text-blue-300 flex items-center gap-0.5"
-          >
-            View All <ChevronRight className="w-3.5 h-3.5" />
+          <h3 className="text-sm font-bold text-white flex items-center gap-1.5">
+            <MapPin className="w-4 h-4 text-blue-400" />
+            Today&apos;s Outlet Schedule ({summary.todayVisits.length})
+          </h3>
+          <Link href="/sr/visits" className="text-xs text-blue-400 hover:underline">
+            All Visits
           </Link>
         </div>
 
         {summary.todayVisits.length === 0 ? (
-          <div className="p-6 bg-slate-900/60 border border-slate-800/80 rounded-2xl text-center my-2">
-            <Sparkles className="w-8 h-8 mx-auto text-slate-600 mb-2" />
-            <p className="text-sm font-medium text-slate-300">No Visits Scheduled Today</p>
-            <p className="text-xs text-slate-500 mt-1 max-w-xs mx-auto">
-              Your itinerary for today is clear. You can browse registered outlets to initiate field calls.
+          <div className="p-6 bg-slate-900 border border-slate-800 rounded-2xl text-center space-y-2">
+            <Sparkles className="w-8 h-8 mx-auto text-slate-600" />
+            <p className="text-xs font-medium text-slate-300">No visits scheduled for today</p>
+            <p className="text-[11px] text-slate-500">
+              Check back once your dispatch manager assigns planned visits.
             </p>
-            <Link href="/sr/outlets" className="inline-block mt-3">
-              <Button size="sm" variant="outline" className="text-xs">
-                Browse Outlets
-              </Button>
-            </Link>
           </div>
         ) : (
-          <div className="space-y-2.5">
+          <div className="space-y-2">
             {summary.todayVisits.map((visit) => {
-              const isCompleted = visit.status === "COMPLETED";
-              const isInProgress = visit.status === "IN_PROGRESS";
               const isPlanned = visit.status === "PLANNED";
+              const isInProgress = visit.status === "IN_PROGRESS";
+              const isCompleted = visit.status === "COMPLETED";
 
               return (
                 <div
                   key={visit.visitId}
-                  className={`p-3.5 rounded-2xl border transition-all ${
+                  className={`p-3.5 bg-slate-900 border rounded-2xl transition-all ${
                     isInProgress
-                      ? "bg-slate-900 border-amber-500/40"
+                      ? "border-amber-500/50 bg-amber-950/20"
                       : isCompleted
-                      ? "bg-slate-900/50 border-slate-800/60 opacity-80"
-                      : "bg-slate-900 border-slate-800"
+                      ? "border-slate-800/80 opacity-75"
+                      : "border-slate-800 hover:border-slate-700"
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2">
-                        <h4 className="font-bold text-sm text-white truncate">
-                          {visit.outletName || "Outlet"}
-                        </h4>
-                        <span className="font-mono text-[10px] text-slate-400 bg-slate-800 px-1.5 py-0.5 rounded">
-                          {visit.outletCode}
+                        <span className="font-semibold text-sm text-white truncate">
+                          {visit.outletName || "Outlet Store"}
                         </span>
+                        <Badge
+                          variant="outline"
+                          className={`text-[10px] px-1.5 py-0 uppercase font-bold ${
+                            isInProgress
+                              ? "bg-amber-500/10 text-amber-400 border-amber-500/20"
+                              : isCompleted
+                              ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
+                              : "bg-blue-500/10 text-blue-400 border-blue-500/20"
+                          }`}
+                        >
+                          {visit.status.replace("_", " ")}
+                        </Badge>
                       </div>
+
                       <p className="text-xs text-slate-400 mt-1 truncate">
-                        {visit.outletAddress || "Address on file"}
+                        {visit.outletAddress || visit.outletCode || "No physical address"}
                       </p>
-                    </div>
 
-                    <Badge
-                      variant="outline"
-                      className={`text-[10px] shrink-0 ${
-                        isCompleted
-                          ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
-                          : isInProgress
-                          ? "bg-amber-500/10 text-amber-400 border-amber-500/20 animate-pulse"
-                          : "bg-blue-500/10 text-blue-400 border-blue-500/20"
-                      }`}
-                    >
-                      {visit.status.replace("_", " ")}
-                    </Badge>
-                  </div>
-
-                  {/* Actions Bar */}
-                  <div className="flex items-center justify-between mt-3 pt-2.5 border-t border-slate-800/80">
-                    <div className="text-[11px] text-slate-400">
-                      {isCompleted ? (
-                        <span className="text-emerald-400 flex items-center gap-1">
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          Done in {visit.durationMinutes}m
-                        </span>
-                      ) : isInProgress ? (
-                        <span className="text-amber-400 font-medium">In Progress...</span>
-                      ) : (
-                        <span>Planned Call</span>
+                      {visit.notes && (
+                        <p className="text-[11px] text-slate-500 mt-1 italic line-clamp-1">
+                          &ldquo;{visit.notes}&rdquo;
+                        </p>
                       )}
                     </div>
 
-                    {isPlanned && (
-                      <Button
-                        size="sm"
-                        onClick={() => setCheckInVisit(visit)}
-                        className="bg-blue-600 hover:bg-blue-700 text-white font-medium text-xs h-8 px-3 rounded-lg"
-                      >
-                        Check In
-                      </Button>
-                    )}
+                    <div className="flex flex-col items-end gap-1.5 shrink-0">
+                      {isPlanned && (
+                        <Button
+                          size="sm"
+                          onClick={() => setCheckInVisit(visit)}
+                          className="bg-blue-600 hover:bg-blue-700 text-white font-medium text-xs h-8 px-3 rounded-xl"
+                        >
+                          Check In
+                        </Button>
+                      )}
 
-                    {isInProgress && (
-                      <Button
-                        size="sm"
-                        onClick={() => setCheckOutVisit(visit)}
-                        className="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs h-8 px-3 rounded-lg"
-                      >
-                        Complete
-                      </Button>
-                    )}
+                      {isInProgress && (
+                        <Button
+                          size="sm"
+                          onClick={() => setCheckOutVisit(visit)}
+                          className="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs h-8 px-3 rounded-xl"
+                        >
+                          Check Out
+                        </Button>
+                      )}
+
+                      {isCompleted && (
+                        <div className="flex items-center gap-1 text-[11px] text-emerald-400 font-medium">
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>{visit.durationMinutes}m spent</span>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
               );
@@ -332,21 +243,25 @@ export default function SrHomePage() {
         )}
       </div>
 
-      {/* Check-in Dialog */}
-      <SrCheckInDialog
-        open={!!checkInVisit}
-        onOpenChange={(open) => !open && setCheckInVisit(null)}
-        visit={checkInVisit}
-        onSuccess={handleVisitUpdated}
-      />
+      {/* Check In Dialog */}
+      {checkInVisit && (
+        <SrCheckInDialog
+          visit={checkInVisit}
+          open={!!checkInVisit}
+          onOpenChange={(open) => !open && setCheckInVisit(null)}
+          onSuccess={handleVisitUpdated}
+        />
+      )}
 
-      {/* Check-out Dialog */}
-      <SrCheckOutDialog
-        open={!!checkOutVisit}
-        onOpenChange={(open) => !open && setCheckOutVisit(null)}
-        visit={checkOutVisit}
-        onSuccess={handleVisitUpdated}
-      />
+      {/* Check Out Dialog */}
+      {checkOutVisit && (
+        <SrCheckOutDialog
+          visit={checkOutVisit}
+          open={!!checkOutVisit}
+          onOpenChange={(open) => !open && setCheckOutVisit(null)}
+          onSuccess={handleVisitUpdated}
+        />
+      )}
     </div>
   );
 }
