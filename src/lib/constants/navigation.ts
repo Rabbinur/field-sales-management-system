@@ -53,7 +53,6 @@ export const navigationSections: NavSection[] = [
         title: "Dealerships",
         href: "/dealerships",
         icon: "Building2",
-        isPlaceholder: true,
       },
       {
         title: "Sales Representatives",
@@ -65,7 +64,6 @@ export const navigationSections: NavSection[] = [
         title: "Outlets",
         href: "/outlets",
         icon: "Store",
-        isPlaceholder: true,
       },
       {
         title: "Products",

@@ -79,8 +79,12 @@ export default function LoginPage() {
         return;
       }
 
-      // Successful login -> Redirect to dashboard
-      window.location.href = "/dashboard";
+      // Successful login -> Redirect to role-appropriate screen
+      if (data.user?.role === "SALES_REPRESENTATIVE") {
+        window.location.href = "/sr/home";
+      } else {
+        window.location.href = "/dashboard";
+      }
     } catch {
       setErrorMessage("Network error occurred. Please check your connection.");
       setIsLoading(false);

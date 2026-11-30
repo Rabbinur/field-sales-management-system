@@ -1,11 +1,12 @@
-import { PlaceholderPage } from "@/components/shared/placeholder-page";
+import { Metadata } from "next";
+import { FieldOperationsView } from "@/features/field-operations/components/field-operations-view";
+
+export const metadata: Metadata = {
+  title: "Field Operations & Dispatch | Field Sales Management System",
+  description:
+    "Dealership-scoped outlet retail network, recurring field beat assignments, sequencing routes, and visit monitoring.",
+};
 
 export default function FieldOperationsPage() {
-  return (
-    <PlaceholderPage
-      title="Field Operations & Live Dispatch"
-      phase="Phase 11"
-      description="Leaflet map view, live Sales Rep GPS telemetry, route beat tracking, and outlet check-ins."
-    />
-  );
+  return <FieldOperationsView />;
 }

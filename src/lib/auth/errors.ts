@@ -44,3 +44,10 @@ export class ConflictError extends AuthError {
     this.name = "ConflictError";
   }
 }
+
+export class ValidationError extends AuthError {
+  constructor(message = "Validation error: invalid input or constraints violated") {
+    super(message, 400, "VALIDATION_ERROR");
+    this.name = "ValidationError";
+  }
+}
