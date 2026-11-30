@@ -208,9 +208,7 @@ export function CreateBeatDialog({
                 className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
               >
                 {dealershipsList.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.name}
-                  </option>
+                  <option key={d.id} value={d.id}>{d.name}</option>
                 ))}
               </select>
             </div>
@@ -218,33 +216,17 @@ export function CreateBeatDialog({
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1.5">
-                Beat Name *
-              </label>
-              <Input
-                placeholder="e.g. Dhanmondi South Beat"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                required
-              />
+              <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1.5">Beat Name *</label>
+              <Input placeholder="e.g. Dhanmondi South Beat" value={name} onChange={(e) => setName(e.target.value)} required />
             </div>
             <div>
-              <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1.5">
-                Beat Code *
-              </label>
-              <Input
-                placeholder="e.g. BEAT-DHK-01"
-                value={beatCode}
-                onChange={(e) => setBeatCode(e.target.value)}
-                required
-              />
+              <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1.5">Beat Code *</label>
+              <Input placeholder="e.g. BEAT-DHK-01" value={beatCode} onChange={(e) => setBeatCode(e.target.value)} required />
             </div>
           </div>
 
           <div>
-            <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1.5">
-              Assigned Sales Rep
-            </label>
+            <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1.5">Assigned Sales Rep</label>
             <select
               value={assignedSrId}
               onChange={(e) => setAssignedSrId(e.target.value)}
@@ -252,25 +234,16 @@ export function CreateBeatDialog({
             >
               <option value="">-- Unassigned --</option>
               {availableSrs.map((sr) => (
-                <option key={sr.id} value={sr.id}>
-                  {sr.name}
-                </option>
+                <option key={sr.id} value={sr.id}>{sr.name}</option>
               ))}
             </select>
           </div>
 
           <div>
-            <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1.5">
-              Description (Optional)
-            </label>
-            <Input
-              placeholder="e.g. Covers retail pharmacies and groceries in Ward 15"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-            />
+            <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1.5">Description (Optional)</label>
+            <Input placeholder="e.g. Covers retail pharmacies and groceries in Ward 15" value={description} onChange={(e) => setDescription(e.target.value)} />
           </div>
 
-          {/* Planned Visit Days and Outlets Selector */}
           <BeatScheduleSelector
             plannedVisitDays={plannedVisitDays}
             onToggleDay={toggleDay}
@@ -280,23 +253,11 @@ export function CreateBeatDialog({
           />
 
           <DialogFooter className="pt-4 border-t border-slate-800">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => onOpenChange(false)}
-              disabled={isSubmitting}
-            >
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isSubmitting}>
               Cancel
             </Button>
             <Button type="submit" disabled={isSubmitting} className="bg-indigo-600 hover:bg-indigo-700 text-white">
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  Creating...
-                </>
-              ) : (
-                "Create Beat"
-              )}
+              {isSubmitting ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Creating...</> : "Create Beat"}
             </Button>
           </DialogFooter>
         </form>

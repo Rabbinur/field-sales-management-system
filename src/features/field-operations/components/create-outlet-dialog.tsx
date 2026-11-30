@@ -221,9 +221,7 @@ export function CreateOutletDialog({
                 className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
               >
                 {(dealerships.length > 0 ? dealerships : dealershipsList.length > 0 ? dealershipsList : [{ id: "dlr-1", name: "Dhaka Central Distribution (DLR-DHK-001)" }]).map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.name}
-                  </option>
+                  <option key={d.id} value={d.id}>{d.name}</option>
                 ))}
               </select>
             </div>
@@ -231,55 +229,26 @@ export function CreateOutletDialog({
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1.5">
-                Outlet Name *
-              </label>
-              <Input
-                placeholder="e.g. Al-Madina General Store"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                required
-              />
+              <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1.5">Outlet Name *</label>
+              <Input placeholder="e.g. Al-Madina General Store" value={name} onChange={(e) => setName(e.target.value)} required />
             </div>
             <div>
-              <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1.5">
-                Outlet Code *
-              </label>
-              <Input
-                placeholder="e.g. OUT-DHK-001"
-                value={outletCode}
-                onChange={(e) => setOutletCode(e.target.value)}
-                required
-              />
+              <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1.5">Outlet Code *</label>
+              <Input placeholder="e.g. OUT-DHK-001" value={outletCode} onChange={(e) => setOutletCode(e.target.value)} required />
             </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1.5">
-                Owner / Contact Person *
-              </label>
-              <Input
-                placeholder="e.g. Mohammad Rafiq"
-                value={ownerName}
-                onChange={(e) => setOwnerName(e.target.value)}
-                required
-              />
+              <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1.5">Owner / Contact Person *</label>
+              <Input placeholder="e.g. Mohammad Rafiq" value={ownerName} onChange={(e) => setOwnerName(e.target.value)} required />
             </div>
             <div>
-              <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1.5">
-                Phone Number *
-              </label>
-              <Input
-                placeholder="e.g. +8801712345678"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                required
-              />
+              <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1.5">Phone Number *</label>
+              <Input placeholder="e.g. +8801712345678" value={phone} onChange={(e) => setPhone(e.target.value)} required />
             </div>
           </div>
 
-          {/* Location and Contact Subcomponent */}
           <OutletLocationFields
             email={email}
             setEmail={setEmail}
@@ -295,28 +264,11 @@ export function CreateOutletDialog({
           />
 
           <DialogFooter className="pt-4 border-t border-slate-800">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => onOpenChange(false)}
-              disabled={isSubmitting}
-            >
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isSubmitting}>
               Cancel
             </Button>
-            <Button
-              type="submit"
-              data-testid="submit-create-outlet"
-              disabled={isSubmitting}
-              className="bg-blue-600 hover:bg-blue-700"
-            >
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  Registering...
-                </>
-              ) : (
-                "Register Outlet"
-              )}
+            <Button type="submit" data-testid="submit-create-outlet" disabled={isSubmitting} className="bg-blue-600 hover:bg-blue-700">
+              {isSubmitting ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Registering...</> : "Register Outlet"}
             </Button>
           </DialogFooter>
         </form>

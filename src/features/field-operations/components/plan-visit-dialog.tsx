@@ -226,9 +226,7 @@ export function PlanVisitDialog({
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1.5">
-                Assigned Sales Rep *
-              </label>
+              <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1.5">Assigned Sales Rep *</label>
               <select
                 value={srId}
                 onChange={(e) => setSrId(e.target.value)}
@@ -237,30 +235,19 @@ export function PlanVisitDialog({
               >
                 <option value="">-- Select SR --</option>
                 {availableSrs.map((sr) => (
-                  <option key={sr.id} value={sr.id}>
-                    {sr.name}
-                  </option>
+                  <option key={sr.id} value={sr.id}>{sr.name}</option>
                 ))}
               </select>
             </div>
             <div>
-              <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1.5">
-                Planned Visit Date *
-              </label>
-              <Input
-                type="date"
-                value={plannedDate}
-                onChange={(e) => setPlannedDate(e.target.value)}
-                required
-              />
+              <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1.5">Planned Visit Date *</label>
+              <Input type="date" value={plannedDate} onChange={(e) => setPlannedDate(e.target.value)} required />
             </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1.5">
-                Associated Beat (Optional)
-              </label>
+              <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1.5">Associated Beat (Optional)</label>
               <select
                 value={beatId}
                 onChange={(e) => setBeatId(e.target.value)}
@@ -268,16 +255,12 @@ export function PlanVisitDialog({
               >
                 <option value="">-- No Beat --</option>
                 {availableBeats.map((b) => (
-                  <option key={b.beatId} value={b.beatId}>
-                    {b.name}
-                  </option>
+                  <option key={b.beatId} value={b.beatId}>{b.name}</option>
                 ))}
               </select>
             </div>
             <div>
-              <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1.5">
-                Associated Route (Optional)
-              </label>
+              <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1.5">Associated Route (Optional)</label>
               <select
                 value={routeId}
                 onChange={(e) => setRouteId(e.target.value)}
@@ -285,43 +268,23 @@ export function PlanVisitDialog({
               >
                 <option value="">-- No Route --</option>
                 {availableRoutes.map((r) => (
-                  <option key={r.routeId} value={r.routeId}>
-                    {r.name}
-                  </option>
+                  <option key={r.routeId} value={r.routeId}>{r.name}</option>
                 ))}
               </select>
             </div>
           </div>
 
           <div>
-            <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1.5">
-              Visit Purpose / Objectives
-            </label>
-            <Input
-              placeholder="e.g. Order replenishment & display audit"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-            />
+            <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1.5">Visit Purpose / Objectives</label>
+            <Input placeholder="e.g. Order replenishment & display audit" value={notes} onChange={(e) => setNotes(e.target.value)} />
           </div>
 
           <DialogFooter className="pt-4 border-t border-slate-800">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => onOpenChange(false)}
-              disabled={isSubmitting}
-            >
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isSubmitting}>
               Cancel
             </Button>
             <Button type="submit" disabled={isSubmitting} className="bg-amber-600 hover:bg-amber-700 text-white">
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  Scheduling...
-                </>
-              ) : (
-                "Schedule Visit"
-              )}
+              {isSubmitting ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Scheduling...</> : "Schedule Visit"}
             </Button>
           </DialogFooter>
         </form>

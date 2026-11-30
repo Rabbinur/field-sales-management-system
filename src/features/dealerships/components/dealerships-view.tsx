@@ -261,25 +261,11 @@ export function DealershipsView() {
                 <span className="font-semibold text-slate-900">{totalPages}</span> ({totalCount} total hubs)
               </div>
               <div className="flex items-center gap-1.5">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
-                  disabled={currentPage <= 1 || isLoading}
-                  className="h-8 px-2.5 text-xs"
-                >
-                  <ChevronLeft className="h-3.5 w-3.5 mr-1" />
-                  Previous
+                <Button variant="outline" size="sm" onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))} disabled={currentPage <= 1 || isLoading} className="h-8 px-2.5 text-xs">
+                  <ChevronLeft className="h-3.5 w-3.5 mr-1" />Previous
                 </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
-                  disabled={currentPage >= totalPages || isLoading}
-                  className="h-8 px-2.5 text-xs"
-                >
-                  Next
-                  <ChevronRight className="h-3.5 w-3.5 ml-1" />
+                <Button variant="outline" size="sm" onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))} disabled={currentPage >= totalPages || isLoading} className="h-8 px-2.5 text-xs">
+                  Next<ChevronRight className="h-3.5 w-3.5 ml-1" />
                 </Button>
               </div>
             </div>
@@ -288,32 +274,10 @@ export function DealershipsView() {
       )}
 
       {/* Interactive Modals and Drawers */}
-      <CreateDealershipDialog
-        isOpen={isCreateOpen}
-        onClose={() => setIsCreateOpen(false)}
-        onCreated={handleDealershipCreated}
-      />
-
-      <EditDealershipDialog
-        isOpen={!!editingDealership}
-        dealership={editingDealership}
-        userRole={currentUser?.role}
-        onClose={() => setEditingDealership(null)}
-        onUpdated={handleDealershipUpdated}
-      />
-
-      <StatusTransitionDialog
-        isOpen={!!statusModalDealership}
-        dealership={statusModalDealership}
-        onClose={() => setStatusModalDealership(null)}
-        onStatusChanged={handleDealershipUpdated}
-      />
-
-      <DealershipDetailsDrawer
-        isOpen={!!selectedDrawerDealership}
-        dealership={selectedDrawerDealership}
-        onClose={() => setSelectedDrawerDealership(null)}
-      />
+      <CreateDealershipDialog isOpen={isCreateOpen} onClose={() => setIsCreateOpen(false)} onCreated={handleDealershipCreated} />
+      <EditDealershipDialog isOpen={!!editingDealership} dealership={editingDealership} userRole={currentUser?.role} onClose={() => setEditingDealership(null)} onUpdated={handleDealershipUpdated} />
+      <StatusTransitionDialog isOpen={!!statusModalDealership} dealership={statusModalDealership} onClose={() => setStatusModalDealership(null)} onStatusChanged={handleDealershipUpdated} />
+      <DealershipDetailsDrawer isOpen={!!selectedDrawerDealership} dealership={selectedDrawerDealership} onClose={() => setSelectedDrawerDealership(null)} />
     </div>
   );
 }

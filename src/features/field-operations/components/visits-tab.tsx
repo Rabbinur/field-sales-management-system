@@ -106,35 +106,12 @@ export function VisitsTab({
 
           <div className="flex items-center gap-2 text-xs text-slate-400">
             <span>From:</span>
-            <Input
-              type="date"
-              value={startDate}
-              onChange={(e) => {
-                setStartDate(e.target.value);
-                setCurrentPage(1);
-              }}
-              className="bg-slate-950 border-slate-800 text-xs w-36 h-9"
-            />
+            <Input type="date" value={startDate} onChange={(e) => { setStartDate(e.target.value); setCurrentPage(1); }} className="bg-slate-950 border-slate-800 text-xs w-36 h-9" />
             <span>To:</span>
-            <Input
-              type="date"
-              value={endDate}
-              onChange={(e) => {
-                setEndDate(e.target.value);
-                setCurrentPage(1);
-              }}
-              className="bg-slate-950 border-slate-800 text-xs w-36 h-9"
-            />
+            <Input type="date" value={endDate} onChange={(e) => { setEndDate(e.target.value); setCurrentPage(1); }} className="bg-slate-950 border-slate-800 text-xs w-36 h-9" />
           </div>
 
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => fetchVisits()}
-            disabled={isLoading}
-            className="text-slate-400 hover:text-white"
-            title="Refresh Visits"
-          >
+          <Button variant="ghost" size="icon" onClick={() => fetchVisits()} disabled={isLoading} className="text-slate-400 hover:text-white" title="Refresh Visits">
             <RefreshCw className={`w-4 h-4 ${isLoading ? "animate-spin" : ""}`} />
           </Button>
         </div>
@@ -272,31 +249,17 @@ export function VisitsTab({
             </table>
           </div>
 
-          {/* Pagination */}
           {totalPages > 1 && (
             <div className="flex items-center justify-between px-4 py-3 border-t border-slate-800 text-xs text-slate-400">
               <div>
-                Showing <span className="font-semibold text-white">{visits.length}</span> of{" "}
-                <span className="font-semibold text-white">{totalCount}</span> visits
+                Showing <span className="font-semibold text-white">{visits.length}</span> of <span className="font-semibold text-white">{totalCount}</span> visits
               </div>
               <div className="flex items-center gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                  disabled={currentPage <= 1 || isLoading}
-                >
+                <Button variant="outline" size="sm" onClick={() => setCurrentPage((p) => Math.max(1, p - 1))} disabled={currentPage <= 1 || isLoading}>
                   Previous
                 </Button>
-                <span>
-                  Page {currentPage} of {totalPages}
-                </span>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                  disabled={currentPage >= totalPages || isLoading}
-                >
+                <span>Page {currentPage} of {totalPages}</span>
+                <Button variant="outline" size="sm" onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))} disabled={currentPage >= totalPages || isLoading}>
                   Next
                 </Button>
               </div>

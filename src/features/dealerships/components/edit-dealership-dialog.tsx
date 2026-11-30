@@ -234,34 +234,13 @@ export function EditDealershipDialog({
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-slate-700 block mb-1">
-                  Phone *
-                </label>
-                <Input
-                  name="phone"
-                  value={formData.phone}
-                  onChange={handleChange}
-                  required
-                  disabled={isSubmitting}
-                  className="h-9 text-xs"
-                  data-testid="input-edit-phone"
-                />
+                <label className="text-xs font-semibold text-slate-700 block mb-1">Phone *</label>
+                <Input name="phone" value={formData.phone} onChange={handleChange} required disabled={isSubmitting} className="h-9 text-xs" data-testid="input-edit-phone" />
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-slate-700 block mb-1">
-                  Email *
-                </label>
-                <Input
-                  type="email"
-                  name="email"
-                  value={formData.email}
-                  onChange={handleChange}
-                  required
-                  disabled={isSubmitting}
-                  className="h-9 text-xs"
-                  data-testid="input-edit-email"
-                />
+                <label className="text-xs font-semibold text-slate-700 block mb-1">Email *</label>
+                <Input type="email" name="email" value={formData.email} onChange={handleChange} required disabled={isSubmitting} className="h-9 text-xs" data-testid="input-edit-email" />
               </div>
             </div>
           </div>
@@ -276,31 +255,12 @@ export function EditDealershipDialog({
             testIdPrefix="edit"
           />
 
-          {/* Footer Actions */}
           <div className="flex items-center justify-end gap-2 pt-4 border-t border-border">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={onClose}
-              disabled={isSubmitting}
-              className="text-xs"
-            >
+            <Button type="button" variant="outline" onClick={onClose} disabled={isSubmitting} className="text-xs">
               Cancel
             </Button>
-            <Button
-              type="submit"
-              disabled={isSubmitting}
-              className="text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white"
-              data-testid="submit-edit-dealership"
-            >
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
-                  Saving Changes...
-                </>
-              ) : (
-                "Save Changes"
-              )}
+            <Button type="submit" disabled={isSubmitting} className="text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white" data-testid="submit-edit-dealership">
+              {isSubmitting ? <><Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />Saving Changes...</> : "Save Changes"}
             </Button>
           </div>
         </form>

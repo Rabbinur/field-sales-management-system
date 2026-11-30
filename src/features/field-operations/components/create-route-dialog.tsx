@@ -208,34 +208,18 @@ export function CreateRouteDialog({
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1.5">
-                Route Name *
-              </label>
-              <Input
-                placeholder="e.g. Dhanmondi Morning Delivery Loop"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                required
-              />
+              <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1.5">Route Name *</label>
+              <Input placeholder="e.g. Dhanmondi Morning Delivery Loop" value={name} onChange={(e) => setName(e.target.value)} required />
             </div>
             <div>
-              <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1.5">
-                Route Code *
-              </label>
-              <Input
-                placeholder="e.g. RT-DHK-01"
-                value={routeCode}
-                onChange={(e) => setRouteCode(e.target.value)}
-                required
-              />
+              <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1.5">Route Code *</label>
+              <Input placeholder="e.g. RT-DHK-01" value={routeCode} onChange={(e) => setRouteCode(e.target.value)} required />
             </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1.5">
-                Associated Beat (Optional)
-              </label>
+              <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1.5">Associated Beat (Optional)</label>
               <select
                 value={beatId}
                 onChange={(e) => setBeatId(e.target.value)}
@@ -243,16 +227,12 @@ export function CreateRouteDialog({
               >
                 <option value="">-- No Beat --</option>
                 {availableBeats.map((b) => (
-                  <option key={b.beatId} value={b.beatId}>
-                    {b.name} ({b.beatCode})
-                  </option>
+                  <option key={b.beatId} value={b.beatId}>{b.name} ({b.beatCode})</option>
                 ))}
               </select>
             </div>
             <div>
-              <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1.5">
-                Assigned Sales Rep
-              </label>
+              <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1.5">Assigned Sales Rep</label>
               <select
                 value={assignedSrId}
                 onChange={(e) => setAssignedSrId(e.target.value)}
@@ -260,26 +240,17 @@ export function CreateRouteDialog({
               >
                 <option value="">-- Unassigned --</option>
                 {availableSrs.map((sr) => (
-                  <option key={sr.id} value={sr.id}>
-                    {sr.name}
-                  </option>
+                  <option key={sr.id} value={sr.id}>{sr.name}</option>
                 ))}
               </select>
             </div>
           </div>
 
           <div>
-            <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1.5">
-              Description
-            </label>
-            <Input
-              placeholder="e.g. Morning distribution sequence through Satmasjid Road"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-            />
+            <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1.5">Description</label>
+            <Input placeholder="e.g. Morning distribution sequence through Satmasjid Road" value={description} onChange={(e) => setDescription(e.target.value)} />
           </div>
 
-          {/* Sequential Stops Editor Subcomponent */}
           <RouteStopsEditor
             availableOutlets={availableOutlets}
             selectedStops={selectedStops}
@@ -288,23 +259,11 @@ export function CreateRouteDialog({
           />
 
           <DialogFooter className="pt-4 border-t border-slate-800">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => onOpenChange(false)}
-              disabled={isSubmitting}
-            >
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isSubmitting}>
               Cancel
             </Button>
             <Button type="submit" disabled={isSubmitting} className="bg-emerald-600 hover:bg-emerald-700 text-white">
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  Creating...
-                </>
-              ) : (
-                "Create Route"
-              )}
+              {isSubmitting ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Creating...</> : "Create Route"}
             </Button>
           </DialogFooter>
         </form>
