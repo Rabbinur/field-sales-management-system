@@ -1,11 +1,11 @@
-import { PlaceholderPage } from "@/components/shared/placeholder-page";
+import { Metadata } from "next";
+import { OrderListView } from "@/features/orders/components/order-list-view";
+
+export const metadata: Metadata = {
+  title: "Regular Orders — FieldSales Pro",
+  description: "Regular order management, ERP price verification, and submission tracking.",
+};
 
 export default function OrdersPage() {
-  return (
-    <PlaceholderPage
-      title="Orders Management Module"
-      phase="Phase 8"
-      description="Full order lifecycle state machine, validation, and historical queries will be integrated in Phase 8."
-    />
-  );
+  return <OrderListView />;
 }

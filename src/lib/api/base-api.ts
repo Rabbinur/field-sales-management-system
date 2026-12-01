@@ -17,6 +17,17 @@ export const baseApi = createApi({
       return headers;
     },
   }),
-  tagTypes: ["Product", "Category", "CatalogSync", "ERPConfig", "Outbox", "Outlet", "Visit", "Dealership"],
+  tagTypes: [
+    "Product",
+    "Category",
+    "CatalogSync",
+    "ERPConfig",
+    "Outbox",
+    "Outlet",
+    "Visit",
+    "Dealership",
+    "Order",
+    "OrderSummary",
+  ],
   endpoints: () => ({}),
 });

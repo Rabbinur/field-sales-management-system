@@ -1,11 +1,13 @@
 import { configureStore } from "@reduxjs/toolkit";
 import uiReducer from "./ui-slice";
+import orderCartReducer from "@/features/orders/store/cart-slice";
 import { baseApi } from "@/lib/api/base-api";
 
 export const makeStore = () => {
   return configureStore({
     reducer: {
       ui: uiReducer,
+      orderCart: orderCartReducer,
       [baseApi.reducerPath]: baseApi.reducer,
     },
     middleware: (getDefaultMiddleware) =>
