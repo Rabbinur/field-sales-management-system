@@ -2,6 +2,7 @@ import { configureStore } from "@reduxjs/toolkit";
 import uiReducer from "./ui-slice";
 import orderCartReducer from "@/features/orders/store/cart-slice";
 import preOrderCartReducer from "@/features/pre-orders/store/pre-order-cart-slice";
+import customOrderDraftReducer from "@/features/custom-orders/store/custom-order-draft-slice";
 import { baseApi } from "@/lib/api/base-api";
 
 export const makeStore = () => {
@@ -10,6 +11,7 @@ export const makeStore = () => {
       ui: uiReducer,
       orderCart: orderCartReducer,
       preOrderCart: preOrderCartReducer,
+      customOrderDraft: customOrderDraftReducer,
       [baseApi.reducerPath]: baseApi.reducer,
     },
     middleware: (getDefaultMiddleware) =>

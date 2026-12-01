@@ -1,11 +1,11 @@
-import { PlaceholderPage } from "@/components/shared/placeholder-page";
+import { Metadata } from "next";
+import { CustomOrderListView } from "@/features/custom-orders/components/custom-order-list-view";
+
+export const metadata: Metadata = {
+  title: "Custom Orders — FieldSales Pro",
+  description: "Custom commercial requests and degraded-mode local order capture.",
+};
 
 export default function CustomOrdersPage() {
-  return (
-    <PlaceholderPage
-      title="Custom Orders & Reconciliation"
-      phase="Phase 8 / 10"
-      description="Offline order reconciliation and special custom FMCG manufacturing order requests."
-    />
-  );
+  return <CustomOrderListView />;
 }

@@ -36,7 +36,7 @@ export const navigationSections: NavSection[] = [
         title: "Custom Orders",
         href: "/custom-orders",
         icon: "Sparkles",
-        isPlaceholder: true,
+        badge: "Live",
       },
       {
         title: "Field Operations",
