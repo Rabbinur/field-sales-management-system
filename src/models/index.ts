@@ -11,3 +11,5 @@ export * from "./visit";
 export * from "./erp-config";
 export * from "./integration-outbox";
 export * from "./idempotency-record";
+export * from "./product";
+export * from "./catalog-sync";

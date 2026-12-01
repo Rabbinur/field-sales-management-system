@@ -1,0 +1,22 @@
+import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
+
+/**
+ * Shared base RTK Query API instance for Field Sales Management System.
+ * All feature modules must inject endpoints into this base API via baseApi.injectEndpoints().
+ */
+export const baseApi = createApi({
+  reducerPath: "api",
+  baseQuery: fetchBaseQuery({
+    baseUrl: "/api",
+    credentials: "include",
+    prepareHeaders: (headers) => {
+      // Ensure JSON headers for mutating requests
+      if (!headers.has("Content-Type")) {
+        headers.set("Content-Type", "application/json");
+      }
+      return headers;
+    },
+  }),
+  tagTypes: ["Product", "Category", "CatalogSync", "ERPConfig", "Outbox", "Outlet", "Visit", "Dealership"],
+  endpoints: () => ({}),
+});

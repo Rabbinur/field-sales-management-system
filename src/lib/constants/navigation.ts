@@ -69,7 +69,7 @@ export const navigationSections: NavSection[] = [
         title: "Products",
         href: "/products",
         icon: "Package",
-        isPlaceholder: true,
+        badge: "Catalog",
       },
     ],
   },
