@@ -30,7 +30,7 @@ export const navigationSections: NavSection[] = [
         title: "Pre-Orders",
         href: "/pre-orders",
         icon: "Clock",
-        isPlaceholder: true,
+        badge: "Live",
       },
       {
         title: "Custom Orders",

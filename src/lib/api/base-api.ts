@@ -28,6 +28,8 @@ export const baseApi = createApi({
     "Dealership",
     "Order",
     "OrderSummary",
+    "PreOrder",
+    "PreOrderSummary",
   ],
   endpoints: () => ({}),
 });

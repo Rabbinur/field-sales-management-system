@@ -14,3 +14,4 @@ export * from "./idempotency-record";
 export * from "./product";
 export * from "./catalog-sync";
 export * from "./order";
+export * from "./pre-order";

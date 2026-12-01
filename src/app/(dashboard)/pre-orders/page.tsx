@@ -1,11 +1,11 @@
-import { PlaceholderPage } from "@/components/shared/placeholder-page";
+import { Metadata } from "next";
+import { PreOrderListView } from "@/features/pre-orders/components/pre-order-list-view";
+
+export const metadata: Metadata = {
+  title: "Pre-Orders — FieldSales Pro",
+  description: "Advance demand pre-order lifecycle management and tracking.",
+};
 
 export default function PreOrdersPage() {
-  return (
-    <PlaceholderPage
-      title="Stock-Out Pre-Orders"
-      phase="Phase 8"
-      description="Automated backorder queue and stock reservation reconciliation from Mother Central Warehouse."
-    />
-  );
+  return <PreOrderListView />;
 }
