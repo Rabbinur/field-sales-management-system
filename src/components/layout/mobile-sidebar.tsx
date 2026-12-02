@@ -18,6 +18,7 @@ import {
   Bell,
   Settings,
   ShieldCheck,
+  RefreshCw,
   LucideIcon,
 } from "lucide-react";
 import { navigationSections } from "@/lib/constants/navigation";
@@ -39,6 +40,7 @@ const iconMap: Record<string, LucideIcon> = {
   Bell,
   Settings,
   ShieldCheck,
+  RefreshCw,
 };
 
 export function MobileSidebar() {

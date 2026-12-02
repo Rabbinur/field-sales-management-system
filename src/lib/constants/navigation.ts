@@ -100,6 +100,12 @@ export const navigationSections: NavSection[] = [
         icon: "ShieldCheck",
         badge: "Mock ERP",
       },
+      {
+        title: "Reconciliation",
+        href: "/reconciliation",
+        icon: "RefreshCw",
+        badge: "Live",
+      },
     ],
   },
 ];

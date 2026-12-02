@@ -33,6 +33,9 @@ export const baseApi = createApi({
     "CustomOrder",
     "CustomOrderSummary",
     "ERPStatus",
+    "Reconciliation",
+    "ReconciliationSummary",
+    "ReconciliationRun",
   ],
   endpoints: () => ({}),
 });
