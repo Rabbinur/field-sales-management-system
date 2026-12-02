@@ -3,7 +3,8 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, Store, Navigation, MapPin, User } from "lucide-react";
+import { Home, Store, ShoppingBag, MapPin, RefreshCw } from "lucide-react";
+import { useAppSelector } from "@/store/hooks";
 
 interface NavItem {
   label: string;
@@ -14,13 +15,15 @@ interface NavItem {
 const navItems: NavItem[] = [
   { label: "Home", href: "/sr/home", icon: Home },
   { label: "Outlets", href: "/sr/outlets", icon: Store },
-  { label: "Routes", href: "/sr/routes", icon: Navigation },
+  { label: "Orders", href: "/sr/orders", icon: ShoppingBag },
   { label: "Visits", href: "/sr/visits", icon: MapPin },
-  { label: "Profile", href: "/sr/profile", icon: User },
+  { label: "Sync", href: "/sr/sync", icon: RefreshCw },
 ];
 
 export function SrBottomNav() {
   const pathname = usePathname();
+  const { pendingCount, conflictCount } = useAppSelector((s) => s.offline);
+  const badgeCount = pendingCount + conflictCount;
 
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-50 flex justify-center pointer-events-none">
@@ -41,6 +44,11 @@ export function SrBottomNav() {
             >
               <div className="relative">
                 <Icon className={`w-5 h-5 ${isActive ? "text-blue-400 scale-110" : ""}`} />
+                {item.href === "/sr/sync" && badgeCount > 0 && (
+                  <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-amber-500 text-slate-950 text-[9px] font-bold flex items-center justify-center">
+                    {badgeCount}
+                  </span>
+                )}
                 {isActive && (
                   <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-blue-400" />
                 )}

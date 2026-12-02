@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { User, Shield } from "lucide-react";
+import { ConnectivityBadge } from "@/features/offline/components/connectivity-banner";
 
 interface SrTopBarProps {
   currentUser: {
@@ -31,6 +32,7 @@ export function SrTopBar({ currentUser }: SrTopBarProps) {
       </div>
 
       <div className="flex items-center gap-2">
+        <ConnectivityBadge />
         {currentUser.role !== "SALES_REPRESENTATIVE" && (
           <Link
             href="/dashboard"

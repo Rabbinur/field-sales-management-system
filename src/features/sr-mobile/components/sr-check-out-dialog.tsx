@@ -12,6 +12,8 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Loader2, CheckCircle2, AlertCircle } from "lucide-react";
+import { useOfflineSync } from "@/features/offline/hooks/use-offline-sync";
+import { performOfflineCheckOut } from "@/lib/offline/operations/field-actions";
 
 interface SrCheckOutDialogProps {
   open: boolean;
@@ -26,6 +28,7 @@ export function SrCheckOutDialog({
   visit,
   onSuccess,
 }: SrCheckOutDialogProps) {
+  const { db, user, triggerSync } = useOfflineSync();
   const [outcome, setOutcome] = React.useState<VisitOutcome>("ORDER_COLLECTED");
   const [notes, setNotes] = React.useState("");
   const [isSubmitting, setIsSubmitting] = React.useState(false);
@@ -38,6 +41,28 @@ export function SrCheckOutDialog({
     setIsSubmitting(true);
 
     try {
+      if (db) {
+        const updated = await performOfflineCheckOut(db, {
+          userId: user.id,
+          visitId: visit.visitId,
+          outcome,
+          notes: notes.trim(),
+        });
+        onSuccess({
+          ...visit,
+          status: "COMPLETED",
+          outcome,
+          notes: notes.trim(),
+          checkOut: {
+            timestamp: updated.checkOutTimestamp,
+          },
+        });
+        onOpenChange(false);
+        setNotes("");
+        void triggerSync();
+        return;
+      }
+
       const res = await fetch(`/api/visits/${visit.visitId}/check-out`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },

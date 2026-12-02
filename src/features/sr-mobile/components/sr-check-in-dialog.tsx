@@ -12,6 +12,8 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Loader2, MapPin, Navigation, AlertCircle } from "lucide-react";
+import { useOfflineSync } from "@/features/offline/hooks/use-offline-sync";
+import { performOfflineCheckIn } from "@/lib/offline/operations/field-actions";
 
 interface SrCheckInDialogProps {
   open: boolean;
@@ -26,6 +28,7 @@ export function SrCheckInDialog({
   visit,
   onSuccess,
 }: SrCheckInDialogProps) {
+  const { db, user, triggerSync } = useOfflineSync();
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
   const [gpsCoordinates, setGpsCoordinates] = React.useState<{
@@ -63,6 +66,30 @@ export function SrCheckInDialog({
     setIsSubmitting(true);
 
     try {
+      if (db) {
+        const updated = await performOfflineCheckIn(db, {
+          userId: user.id,
+          visitId: visit.visitId,
+          latitude: gpsCoordinates.latitude,
+          longitude: gpsCoordinates.longitude,
+          accuracy: gpsCoordinates.accuracy,
+        });
+        onSuccess({
+          ...visit,
+          status: "IN_PROGRESS",
+          checkIn: {
+            timestamp: updated.checkInTimestamp,
+            latitude: updated.checkInLatitude,
+            longitude: updated.checkInLongitude,
+            accuracy: updated.checkInAccuracy,
+            verified: updated.checkInLatitude !== null,
+          },
+        });
+        onOpenChange(false);
+        void triggerSync();
+        return;
+      }
+
       const res = await fetch(`/api/visits/${visit.visitId}/check-in`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },

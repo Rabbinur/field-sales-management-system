@@ -29,6 +29,7 @@
     "bcryptjs": "^3.0.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "fake-indexeddb": "^6.2.8",
     "framer-motion": "^12.4.7",
     "lucide-react": "^0.473.0",
     "mongoose": "^9.13.1",
@@ -36,6 +37,7 @@
     "react": "^19.2.3",
     "react-dom": "^19.2.3",
     "react-redux": "^9.2.0",
+    "rxdb": "^17.6.0",
     "tailwind-merge": "^2.6.0",
     "tailwindcss": "^4.1.16",
     "zod": "^3.24.2"
