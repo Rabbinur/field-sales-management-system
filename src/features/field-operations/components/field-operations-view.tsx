@@ -4,6 +4,7 @@ import * as React from "react";
 import { useAppSelector } from "@/store/hooks";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Store, Calendar, Navigation, MapPin, Building2 } from "lucide-react";
+import { useGetDealershipsQuery } from "@/redux";
 import { OutletsTab } from "./outlets-tab";
 import { BeatsTab } from "./beats-tab";
 import { RoutesTab } from "./routes-tab";
@@ -19,31 +20,23 @@ export function FieldOperationsView() {
   const isDealershipAdmin = currentUser?.role === "DEALERSHIP_ADMIN";
   const canManage = isMotherAdmin || isDealershipAdmin;
 
-  // Fetch authorized dealerships on mount and when user context changes
-  React.useEffect(() => {
-    const fetchDealerships = async () => {
-      try {
-        const res = await fetch("/api/dealerships?limit=100");
-        const data = await res.json();
-        if (data.success && Array.isArray(data.dealerships)) {
-          const list = data.dealerships.map((d: any) => ({
-            id: d.dealershipId,
-            name: `${d.name} (${d.code})`,
-          }));
-          setDealershipsList(list);
-          if (currentUser?.dealershipId) {
-            setSelectedDealershipId(currentUser.dealershipId);
-          } else if (list.length > 0 && selectedDealershipId === "all") {
-            setSelectedDealershipId("all");
-          }
-        }
-      } catch {
-        // Non-blocking
-      }
-    };
+  const { data: dealershipsData } = useGetDealershipsQuery({ limit: 100 });
 
-    fetchDealerships();
-  }, [currentUser, selectedDealershipId]);
+  React.useEffect(() => {
+    const raw = dealershipsData?.dealerships || dealershipsData?.data;
+    if (dealershipsData?.success && Array.isArray(raw)) {
+      const list = raw.map((d: any) => ({
+        id: d.dealershipId,
+        name: `${d.name} (${d.code})`,
+      }));
+      setDealershipsList(list);
+      if (currentUser?.dealershipId) {
+        setSelectedDealershipId(currentUser.dealershipId);
+      } else if (list.length > 0 && selectedDealershipId === "all") {
+        setSelectedDealershipId("all");
+      }
+    }
+  }, [dealershipsData, currentUser, selectedDealershipId]);
 
   return (
     <div className="space-y-6">

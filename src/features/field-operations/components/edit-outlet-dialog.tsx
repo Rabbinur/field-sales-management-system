@@ -13,6 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Loader2, Store, AlertCircle } from "lucide-react";
+import { useGetSalesRepsQuery, useUpdateOutletMutation } from "@/redux";
 
 interface EditOutletDialogProps {
   open: boolean;
@@ -42,6 +43,18 @@ export function EditOutletDialog({
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
 
+  const [updateOutlet] = useUpdateOutletMutation();
+  const { data: salesRepsData } = useGetSalesRepsQuery(
+    { dealershipId: outlet?.dealershipId },
+    { skip: !outlet?.dealershipId }
+  );
+
+  React.useEffect(() => {
+    if (salesRepsData?.success && Array.isArray(salesRepsData.salesReps)) {
+      setAvailableSrs(salesRepsData.salesReps);
+    }
+  }, [salesRepsData]);
+
   React.useEffect(() => {
     if (outlet) {
       setName(outlet.name || "");
@@ -55,16 +68,6 @@ export function EditOutletDialog({
       setAssignedSrId(outlet.assignedSrId || "");
       setStatus(outlet.status || "ACTIVE");
       setErrorMessage(null);
-
-      // Fetch available SRs for this outlet's dealership
-      fetch(`/api/sales-reps?dealershipId=${encodeURIComponent(outlet.dealershipId)}`)
-        .then((res) => res.json())
-        .then((data) => {
-          if (data.success && Array.isArray(data.salesReps)) {
-            setAvailableSrs(data.salesReps);
-          }
-        })
-        .catch(() => {});
     }
   }, [outlet]);
 
@@ -94,22 +97,16 @@ export function EditOutletDialog({
         longitude: longitude.trim() && !isNaN(Number(longitude)) ? Number(longitude) : null,
       };
 
-      const res = await fetch(`/api/outlets/${outlet.outletId}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
+      const data = await updateOutlet({ outletId: outlet.outletId, body: payload }).unwrap();
 
-      const data = await res.json();
-
-      if (!res.ok || !data.success) {
+      if (!data.success) {
         throw new Error(data.error || "Failed to update outlet.");
       }
 
       onSuccess(data.outlet);
       onOpenChange(false);
     } catch (err: any) {
-      setErrorMessage(err.message || "An unexpected error occurred.");
+      setErrorMessage(err?.data?.error || err.message || "An unexpected error occurred.");
     } finally {
       setIsSubmitting(false);
     }

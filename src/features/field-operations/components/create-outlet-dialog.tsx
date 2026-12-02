@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Loader2, Store, AlertCircle } from "lucide-react";
 import { OutletLocationFields } from "./outlet-location-fields";
+import { useCreateOutletMutation, useGetDealershipsQuery, useGetSalesRepsQuery } from "@/redux";
 
 interface CreateOutletDialogProps {
   open: boolean;
@@ -54,6 +55,16 @@ export function CreateOutletDialog({
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
 
+  const [createOutlet] = useCreateOutletMutation();
+  const { data: dealershipsQueryData } = useGetDealershipsQuery(
+    { limit: 100 },
+    { skip: dealershipsList.length > 0 }
+  );
+  const { data: salesRepsQueryData } = useGetSalesRepsQuery(
+    { dealershipId },
+    { skip: !dealershipId || dealershipId === "all" }
+  );
+
   // Sync or fetch dealerships
   React.useEffect(() => {
     if (dealershipsList.length > 0) {
@@ -61,24 +72,18 @@ export function CreateOutletDialog({
       if (!dealershipId || dealershipId === "all") {
         setDealershipId(defaultDealershipId && defaultDealershipId !== "all" ? defaultDealershipId : dealershipsList[0].id);
       }
-    } else {
-      fetch("/api/dealerships?limit=100")
-        .then((r) => r.json())
-        .then((d) => {
-          if (d.success && Array.isArray(d.dealerships)) {
-            const list = d.dealerships.map((dealer: any) => ({
-              id: dealer.dealershipId,
-              name: `${dealer.name} (${dealer.code})`,
-            }));
-            setDealerships(list);
-            if (!dealershipId || dealershipId === "all") {
-              setDealershipId(list[0]?.id || "dlr-1");
-            }
-          }
-        })
-        .catch(() => {});
+    } else if (dealershipsQueryData?.success) {
+      const raw = dealershipsQueryData.dealerships || dealershipsQueryData.data || [];
+      const list = raw.map((dealer: any) => ({
+        id: dealer.dealershipId,
+        name: `${dealer.name} (${dealer.code})`,
+      }));
+      setDealerships(list);
+      if (!dealershipId || dealershipId === "all") {
+        setDealershipId(list[0]?.id || "dlr-1");
+      }
     }
-  }, [dealershipsList, dealershipId, defaultDealershipId]);
+  }, [dealershipsList, dealershipsQueryData, dealershipId, defaultDealershipId]);
 
   // Sync selected dealership when opened or list updates
   React.useEffect(() => {
@@ -94,22 +99,11 @@ export function CreateOutletDialog({
     }
   }, [open, defaultDealershipId, currentUser, dealershipsList, dealerships]);
 
-  // Fetch available SRs for this dealership
   React.useEffect(() => {
-    if (!dealershipId || dealershipId === "all") return;
-    const fetchSrs = async () => {
-      try {
-        const res = await fetch(`/api/sales-reps?dealershipId=${encodeURIComponent(dealershipId)}`);
-        const data = await res.json();
-        if (data.success && Array.isArray(data.salesReps)) {
-          setAvailableSrs(data.salesReps);
-        }
-      } catch {
-        // Non-blocking
-      }
-    };
-    fetchSrs();
-  }, [dealershipId]);
+    if (salesRepsQueryData?.success && Array.isArray(salesRepsQueryData.salesReps)) {
+      setAvailableSrs(salesRepsQueryData.salesReps);
+    }
+  }, [salesRepsQueryData]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -150,15 +144,9 @@ export function CreateOutletDialog({
       if (latitude.trim() && !isNaN(Number(latitude))) payload.latitude = Number(latitude);
       if (longitude.trim() && !isNaN(Number(longitude))) payload.longitude = Number(longitude);
 
-      const res = await fetch("/api/outlets", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
+      const data = await createOutlet(payload).unwrap();
 
-      const data = await res.json();
-
-      if (!res.ok || !data.success) {
+      if (!data.success) {
         throw new Error(data.error || "Failed to create outlet.");
       }
 

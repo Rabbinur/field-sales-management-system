@@ -6,6 +6,7 @@ import { clearAllOfflineUserData } from "@/lib/offline/database/rxdb-client";
 import { getStorageEstimate, type StorageEstimateInfo } from "@/lib/offline/storage/storage-guard";
 import { useAppDispatch } from "@/store/hooks";
 import { resetOfflineState } from "@/features/offline/store/offline-slice";
+import { useLogoutMutation } from "@/redux";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { User, Building2, Shield, LogOut, CheckCircle, Loader2, HardDrive } from "lucide-react";
@@ -13,6 +14,7 @@ import { User, Building2, Shield, LogOut, CheckCircle, Loader2, HardDrive } from
 export default function SrProfilePage() {
   const { user } = useOfflineSync();
   const dispatch = useAppDispatch();
+  const [logout] = useLogoutMutation();
   const [isLoggingOut, setIsLoggingOut] = React.useState(false);
   const [storageInfo, setStorageInfo] = React.useState<StorageEstimateInfo | null>(null);
 
@@ -28,7 +30,7 @@ export default function SrProfilePage() {
       if (typeof navigator !== "undefined" && navigator.serviceWorker?.controller) {
         navigator.serviceWorker.controller.postMessage({ type: "CLEAR_CACHES" });
       }
-      await fetch("/api/auth/logout", { method: "POST" });
+      await logout().unwrap();
       window.location.href = "/login";
     } catch {
       window.location.href = "/login";

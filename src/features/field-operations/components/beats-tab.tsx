@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Plus, Search, RefreshCw, Calendar, Users2, Store, Loader2 } from "lucide-react";
+import { useGetBeatsQuery } from "@/redux";
 import { CreateBeatDialog } from "./create-beat-dialog";
 
 interface BeatsTabProps {
@@ -29,46 +30,33 @@ export function BeatsTab({
   const [dayFilter, setDayFilter] = React.useState<string>("ALL");
   const [statusFilter, setStatusFilter] = React.useState<string>("ALL");
 
-  const [isLoading, setIsLoading] = React.useState(true);
-  const [error, setError] = React.useState<string | null>(null);
-
   const [isCreateOpen, setIsCreateOpen] = React.useState(false);
 
-  const fetchBeats = React.useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
+  const {
+    data: queryData,
+    isLoading,
+    error: queryError,
+    refetch: fetchBeats,
+  } = useGetBeatsQuery({
+    search: searchQuery.trim() || undefined,
+    status: statusFilter,
+    day: dayFilter,
+    dealershipId,
+    page: currentPage,
+    limit: pageSize,
+  });
 
-    try {
-      const params = new URLSearchParams();
-      if (searchQuery.trim()) params.set("search", searchQuery.trim());
-      if (statusFilter !== "ALL") params.set("status", statusFilter);
-      if (dayFilter !== "ALL") params.set("day", dayFilter);
-      if (dealershipId && dealershipId !== "all") params.set("dealershipId", dealershipId);
-      params.set("page", currentPage.toString());
-      params.set("limit", pageSize.toString());
-
-      const res = await fetch(`/api/beats?${params.toString()}`);
-      const data = await res.json();
-
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || "Failed to load beats.");
-      }
-
-      setBeats(data.beats || []);
-      if (data.pagination) {
-        setTotalCount(data.pagination.total);
-        setTotalPages(data.pagination.totalPages);
-      }
-    } catch (err: any) {
-      setError(err.message || "Failed to retrieve beats.");
-    } finally {
-      setIsLoading(false);
-    }
-  }, [searchQuery, statusFilter, dayFilter, dealershipId, currentPage, pageSize]);
+  const error = queryError ? "Failed to retrieve beats." : null;
 
   React.useEffect(() => {
-    fetchBeats();
-  }, [fetchBeats]);
+    if (queryData?.success) {
+      setBeats(queryData.beats || []);
+      if (queryData.pagination) {
+        setTotalCount(queryData.pagination.total);
+        setTotalPages(queryData.pagination.totalPages);
+      }
+    }
+  }, [queryData]);
 
   const handleCreated = (newBeat: BeatDTO) => {
     setBeats((prev) => [newBeat, ...prev]);

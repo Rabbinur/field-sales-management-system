@@ -7,13 +7,15 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Activity, CheckCircle2, AlertTriangle, ShieldCheck, RefreshCw } from "lucide-react";
+import { useCheckErpHealthMutation } from "@/redux";
 
 interface ERPStatusCardProps {
   config: ERPConfigDTO;
   onRefresh: () => void;
 }
 
-export function ERPStatusCard({ config, onRefresh }: ERPStatusCardProps) {
+export function ERPStatusCard({ config }: ERPStatusCardProps) {
+  const [checkErpHealth] = useCheckErpHealthMutation();
   const [testing, setTesting] = useState(false);
   const [healthResult, setHealthResult] = useState<ERPHealthResult | null>(null);
   const [testError, setTestError] = useState<string | null>(null);
@@ -22,14 +24,13 @@ export function ERPStatusCard({ config, onRefresh }: ERPStatusCardProps) {
     setTesting(true);
     setTestError(null);
     try {
-      const res = await fetch("/api/integrations/erp/health", { method: "POST" });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
+      const data = await checkErpHealth().unwrap();
+      if (!data.success) {
         throw new Error(data.error || "Health check failed");
       }
       setHealthResult(data.data);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
+    } catch (err: any) {
+      const msg = err?.data?.error || (err instanceof Error ? err.message : String(err));
       setTestError(msg);
     } finally {
       setTesting(false);

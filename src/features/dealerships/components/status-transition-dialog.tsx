@@ -5,6 +5,7 @@ import { ShieldAlert, X, AlertCircle, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { IDealership, DealershipStatus } from "@/types/dealership";
 import { DealershipStatusBadge } from "@/components/shared/status-badge";
+import { useTransitionDealershipStatusMutation } from "@/redux";
 
 interface StatusTransitionDialogProps {
   isOpen: boolean;
@@ -19,6 +20,7 @@ export function StatusTransitionDialog({
   onClose,
   onStatusChanged,
 }: StatusTransitionDialogProps) {
+  const [transitionStatus] = useTransitionDealershipStatusMutation();
   const [targetStatus, setTargetStatus] = React.useState<DealershipStatus>("ACTIVE");
   const [reason, setReason] = React.useState("");
   const [isSubmitting, setIsSubmitting] = React.useState(false);
@@ -49,27 +51,20 @@ export function StatusTransitionDialog({
     setIsSubmitting(true);
 
     try {
-      const res = await fetch(`/api/dealerships/${dealership.dealershipId}/status`, {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          status: targetStatus,
-          reason: reason.trim(),
-        }),
-      });
+      const data = await transitionStatus({
+        dealershipId: dealership.dealershipId,
+        status: targetStatus,
+        reason: reason.trim(),
+      }).unwrap();
 
-      const data = await res.json();
-
-      if (!res.ok || !data.success) {
+      if (!data.success) {
         throw new Error(data.error || "Failed to transition dealership status");
       }
 
-      onStatusChanged(data.data || data.dealership);
+      onStatusChanged(data.dealership);
       onClose();
     } catch (err: any) {
-      setErrorMessage(err.message || "An unexpected error occurred.");
+      setErrorMessage(err?.data?.error || err.message || "An unexpected error occurred.");
     } finally {
       setIsSubmitting(false);
     }

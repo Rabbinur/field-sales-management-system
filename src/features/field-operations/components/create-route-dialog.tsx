@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Loader2, Navigation, AlertCircle } from "lucide-react";
 import { RouteStopsEditor, SelectedRouteStop } from "./route-stops-editor";
+import { useCreateRouteMutation, useGetBeatsQuery, useGetOutletsQuery, useGetSalesRepsQuery } from "@/redux";
 
 interface CreateRouteDialogProps {
   open: boolean;
@@ -65,30 +66,22 @@ export function CreateRouteDialog({
     }
   }, [open, defaultDealershipId, currentUser, dealershipsList]);
 
+  const [createRoute] = useCreateRouteMutation();
+  const { data: outletsData } = useGetOutletsQuery({ dealershipId, limit: 100 }, { skip: !dealershipId });
+  const { data: beatsData } = useGetBeatsQuery({ dealershipId, limit: 100 }, { skip: !dealershipId });
+  const { data: salesRepsData } = useGetSalesRepsQuery({ dealershipId }, { skip: !dealershipId });
+
   React.useEffect(() => {
-    if (!dealershipId) return;
+    if (outletsData?.success && Array.isArray(outletsData.outlets)) setAvailableOutlets(outletsData.outlets);
+  }, [outletsData]);
 
-    fetch(`/api/outlets?dealershipId=${encodeURIComponent(dealershipId)}&limit=100`)
-      .then((r) => r.json())
-      .then((d) => {
-        if (d.success && Array.isArray(d.outlets)) setAvailableOutlets(d.outlets);
-      })
-      .catch(() => {});
+  React.useEffect(() => {
+    if (beatsData?.success && Array.isArray(beatsData.beats)) setAvailableBeats(beatsData.beats);
+  }, [beatsData]);
 
-    fetch(`/api/beats?dealershipId=${encodeURIComponent(dealershipId)}&limit=100`)
-      .then((r) => r.json())
-      .then((d) => {
-        if (d.success && Array.isArray(d.beats)) setAvailableBeats(d.beats);
-      })
-      .catch(() => {});
-
-    fetch(`/api/sales-reps?dealershipId=${encodeURIComponent(dealershipId)}`)
-      .then((r) => r.json())
-      .then((d) => {
-        if (d.success && Array.isArray(d.salesReps)) setAvailableSrs(d.salesReps);
-      })
-      .catch(() => {});
-  }, [dealershipId]);
+  React.useEffect(() => {
+    if (salesRepsData?.success && Array.isArray(salesRepsData.salesReps)) setAvailableSrs(salesRepsData.salesReps);
+  }, [salesRepsData]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -131,15 +124,9 @@ export function CreateRouteDialog({
       if (beatId.trim()) payload.beatId = beatId.trim();
       if (assignedSrId.trim()) payload.assignedSrId = assignedSrId.trim();
 
-      const res = await fetch("/api/routes", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
+      const data = await createRoute(payload).unwrap();
 
-      const data = await res.json();
-
-      if (!res.ok || !data.success) {
+      if (!data.success) {
         throw new Error(data.error || "Failed to create route.");
       }
 

@@ -30,6 +30,7 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { AuthUserDTO, UserRole } from "@/types/auth";
+import { useLogoutMutation } from "@/redux";
 
 interface TopNavProps {
   pageTitle?: string;
@@ -65,6 +66,7 @@ export function TopNav({
   currentUser: initialUser,
 }: TopNavProps) {
   const dispatch = useAppDispatch();
+  const [logout] = useLogoutMutation();
   const reduxUser = useAppSelector((state) => state.ui.currentUser);
   const selectedDealership = useAppSelector(
     (state) => state.ui.selectedDealership
@@ -79,7 +81,7 @@ export function TopNav({
 
   const handleLogout = async () => {
     try {
-      await fetch("/api/auth/logout", { method: "POST" });
+      await logout().unwrap();
     } catch (e) {
       console.error("Logout error", e);
     } finally {

@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Loader2, MapPin, Navigation, AlertCircle } from "lucide-react";
 import { useOfflineSync } from "@/features/offline/hooks/use-offline-sync";
 import { performOfflineCheckIn } from "@/lib/offline/operations/field-actions";
+import { useCheckInVisitMutation } from "@/redux";
 
 interface SrCheckInDialogProps {
   open: boolean;
@@ -29,6 +30,7 @@ export function SrCheckInDialog({
   onSuccess,
 }: SrCheckInDialogProps) {
   const { db, user, triggerSync } = useOfflineSync();
+  const [checkInVisit] = useCheckInVisitMutation();
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
   const [gpsCoordinates, setGpsCoordinates] = React.useState<{
@@ -90,19 +92,16 @@ export function SrCheckInDialog({
         return;
       }
 
-      const res = await fetch(`/api/visits/${visit.visitId}/check-in`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const data = await checkInVisit({
+        visitId: visit.visitId,
+        body: {
           latitude: gpsCoordinates.latitude,
           longitude: gpsCoordinates.longitude,
           accuracy: gpsCoordinates.accuracy,
-        }),
-      });
+        },
+      }).unwrap();
 
-      const data = await res.json();
-
-      if (!res.ok || !data.success) {
+      if (!data.success) {
         throw new Error(data.error || "Failed to check in to visit.");
       }
 

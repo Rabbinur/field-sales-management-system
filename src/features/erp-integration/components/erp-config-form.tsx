@@ -6,6 +6,7 @@ import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Save, KeyRound, Check, AlertCircle } from "lucide-react";
+import { useSaveErpConfigMutation } from "@/redux";
 
 interface ERPConfigFormProps {
   config: ERPConfigDTO;
@@ -13,6 +14,7 @@ interface ERPConfigFormProps {
 }
 
 export function ERPConfigForm({ config, onSaved }: ERPConfigFormProps) {
+  const [saveErpConfig] = useSaveErpConfigMutation();
   const [baseUrl, setBaseUrl] = useState(config.baseUrl);
   const [syncInterval, setSyncInterval] = useState(config.syncIntervalMinutes);
   const [apiKey, setApiKey] = useState("");
@@ -47,14 +49,8 @@ export function ERPConfigForm({ config, onSaved }: ERPConfigFormProps) {
       if (apiKey.trim()) payload.apiKey = apiKey.trim();
       if (secretKey.trim()) payload.secretKey = secretKey.trim();
 
-      const res = await fetch("/api/integrations/erp", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-
-      const data = await res.json();
-      if (!res.ok || !data.success) {
+      const data = await saveErpConfig(payload).unwrap();
+      if (!data.success) {
         throw new Error(data.error || "Failed to update ERP configuration");
       }
 
@@ -62,8 +58,8 @@ export function ERPConfigForm({ config, onSaved }: ERPConfigFormProps) {
       setApiKey("");
       setSecretKey("");
       onSaved();
-    } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : String(err));
+    } catch (err: any) {
+      setErrorMsg(err?.data?.error || (err instanceof Error ? err.message : String(err)));
     } finally {
       setSaving(false);
     }

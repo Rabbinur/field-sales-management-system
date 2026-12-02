@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { IDealership } from "@/types/dealership";
 import { DealershipAddressFields } from "./dealership-address-fields";
+import { useCreateDealershipMutation } from "@/redux";
 
 interface CreateDealershipDialogProps {
   isOpen: boolean;
@@ -31,6 +32,7 @@ export function CreateDealershipDialog({
     district: "",
     region: "",
   });
+  const [createDealership] = useCreateDealershipMutation();
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
 
@@ -52,24 +54,16 @@ export function CreateDealershipDialog({
     setIsSubmitting(true);
 
     try {
-      const res = await fetch("/api/dealerships", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(formData),
-      });
+      const data = await createDealership(formData).unwrap();
 
-      const data = await res.json();
-
-      if (!res.ok || !data.success) {
+      if (!data.success) {
         throw new Error(data.error || "Failed to create dealership");
       }
 
-      onCreated(data.data || data.dealership);
+      onCreated(data.dealership);
       onClose();
     } catch (err: any) {
-      setErrorMessage(err.message || "An unexpected error occurred.");
+      setErrorMessage(err?.data?.error || err.message || "An unexpected error occurred.");
     } finally {
       setIsSubmitting(false);
     }

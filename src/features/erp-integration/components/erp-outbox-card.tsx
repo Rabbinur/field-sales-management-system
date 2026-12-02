@@ -1,59 +1,31 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState } from "react";
 import { OutboxSummaryDTO, OutboxEventDTO } from "@/types/erp/config";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { RefreshCw, Play, Inbox } from "lucide-react";
+import { useGetErpOutboxQuery, useProcessErpOutboxMutation } from "@/redux";
 
 export function ERPOutboxCard() {
-  const [summary, setSummary] = useState<OutboxSummaryDTO | null>(null);
-  const [events, setEvents] = useState<OutboxEventDTO[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [processing, setProcessing] = useState(false);
+  const { data: outboxData, isFetching: loading, refetch: fetchOutbox } = useGetErpOutboxQuery({ limit: 10 });
+  const [processErpOutbox, { isLoading: processing }] = useProcessErpOutboxMutation();
+  const summary: OutboxSummaryDTO | null = outboxData?.success ? outboxData.summary ?? null : null;
+  const events: OutboxEventDTO[] = outboxData?.success ? outboxData.events || [] : [];
   const [processMessage, setProcessMessage] = useState<string | null>(null);
 
-  const fetchOutbox = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await fetch("/api/integrations/erp/outbox?limit=10");
-      const data = await res.json();
-      if (res.ok && data.success) {
-        setSummary(data.summary);
-        setEvents(data.events || []);
-      }
-    } catch (err) {
-      console.error("Failed to load ERP outbox data:", err);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchOutbox();
-  }, [fetchOutbox]);
-
   const handleProcessBatch = async () => {
-    setProcessing(true);
     setProcessMessage(null);
     try {
-      const res = await fetch("/api/integrations/erp/outbox/process", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ batchSize: 10 }),
-      });
-      const data = await res.json();
-      if (res.ok && data.success) {
-        setProcessMessage(data.message);
-        fetchOutbox();
+      const data = await processErpOutbox({ batchSize: 10 }).unwrap();
+      if (data.success) {
+        setProcessMessage(data.message || "Outbox batch processed.");
       } else {
         setProcessMessage(data.error || "Failed to process outbox batch");
       }
-    } catch (err: unknown) {
-      setProcessMessage(err instanceof Error ? err.message : String(err));
-    } finally {
-      setProcessing(false);
+    } catch (err: any) {
+      setProcessMessage(err?.data?.error || (err instanceof Error ? err.message : String(err)));
     }
   };
 

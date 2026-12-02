@@ -15,6 +15,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { useLoginMutation } from "@/redux";
 
 const DEMO_ACCOUNTS = [
   {
@@ -48,6 +49,7 @@ const DEMO_ACCOUNTS = [
 ];
 
 export default function LoginPage() {
+  const [login] = useLoginMutation();
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [showPassword, setShowPassword] = React.useState(false);
@@ -65,15 +67,9 @@ export default function LoginPage() {
     setErrorMessage(null);
 
     try {
-      const res = await fetch("/api/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
-      });
+      const data = await login({ email, password }).unwrap();
 
-      const data = await res.json();
-
-      if (!res.ok || !data.success) {
+      if (!data.success) {
         setErrorMessage(data.error || "Authentication failed. Please verify credentials.");
         setIsLoading(false);
         return;
@@ -85,8 +81,8 @@ export default function LoginPage() {
       } else {
         window.location.href = "/dashboard";
       }
-    } catch {
-      setErrorMessage("Network error occurred. Please check your connection.");
+    } catch (err: any) {
+      setErrorMessage(err?.data?.error || "Authentication failed. Please verify credentials.");
       setIsLoading(false);
     }
   };

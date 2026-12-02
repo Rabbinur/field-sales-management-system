@@ -14,6 +14,13 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Loader2, MapPin, AlertCircle } from "lucide-react";
+import {
+  useCreateVisitMutation,
+  useGetBeatsQuery,
+  useGetOutletsQuery,
+  useGetRoutesQuery,
+  useGetSalesRepsQuery,
+} from "@/redux";
 
 interface PlanVisitDialogProps {
   open: boolean;
@@ -65,37 +72,27 @@ export function PlanVisitDialog({
     }
   }, [open, defaultDealershipId, currentUser, dealershipsList]);
 
+  const [createVisit] = useCreateVisitMutation();
+  const { data: outletsData } = useGetOutletsQuery({ dealershipId, limit: 100 }, { skip: !dealershipId });
+  const { data: salesRepsData } = useGetSalesRepsQuery({ dealershipId }, { skip: !dealershipId });
+  const { data: beatsData } = useGetBeatsQuery({ dealershipId, limit: 100 }, { skip: !dealershipId });
+  const { data: routesData } = useGetRoutesQuery({ dealershipId, limit: 100 }, { skip: !dealershipId });
+
   React.useEffect(() => {
-    if (!dealershipId) return;
+    if (outletsData?.success && Array.isArray(outletsData.outlets)) setAvailableOutlets(outletsData.outlets);
+  }, [outletsData]);
 
-    fetch(`/api/outlets?dealershipId=${encodeURIComponent(dealershipId)}&limit=100`)
-      .then((r) => r.json())
-      .then((d) => {
-        if (d.success && Array.isArray(d.outlets)) setAvailableOutlets(d.outlets);
-      })
-      .catch(() => {});
+  React.useEffect(() => {
+    if (salesRepsData?.success && Array.isArray(salesRepsData.salesReps)) setAvailableSrs(salesRepsData.salesReps);
+  }, [salesRepsData]);
 
-    fetch(`/api/sales-reps?dealershipId=${encodeURIComponent(dealershipId)}`)
-      .then((r) => r.json())
-      .then((d) => {
-        if (d.success && Array.isArray(d.salesReps)) setAvailableSrs(d.salesReps);
-      })
-      .catch(() => {});
+  React.useEffect(() => {
+    if (beatsData?.success && Array.isArray(beatsData.beats)) setAvailableBeats(beatsData.beats);
+  }, [beatsData]);
 
-    fetch(`/api/beats?dealershipId=${encodeURIComponent(dealershipId)}&limit=100`)
-      .then((r) => r.json())
-      .then((d) => {
-        if (d.success && Array.isArray(d.beats)) setAvailableBeats(d.beats);
-      })
-      .catch(() => {});
-
-    fetch(`/api/routes?dealershipId=${encodeURIComponent(dealershipId)}&limit=100`)
-      .then((r) => r.json())
-      .then((d) => {
-        if (d.success && Array.isArray(d.routes)) setAvailableRoutes(d.routes);
-      })
-      .catch(() => {});
-  }, [dealershipId]);
+  React.useEffect(() => {
+    if (routesData?.success && Array.isArray(routesData.routes)) setAvailableRoutes(routesData.routes);
+  }, [routesData]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -131,15 +128,9 @@ export function PlanVisitDialog({
       if (beatId.trim()) payload.beatId = beatId.trim();
       if (routeId.trim()) payload.routeId = routeId.trim();
 
-      const res = await fetch("/api/visits", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
+      const data = await createVisit(payload).unwrap();
 
-      const data = await res.json();
-
-      if (!res.ok || !data.success) {
+      if (!data.success) {
         throw new Error(data.error || "Failed to schedule visit.");
       }
 

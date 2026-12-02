@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { IDealership } from "@/types/dealership";
 import { UserRole } from "@/types/auth";
 import { DealershipAddressFields } from "./dealership-address-fields";
+import { useUpdateDealershipMutation } from "@/redux";
 
 interface EditDealershipDialogProps {
   isOpen: boolean;
@@ -23,6 +24,7 @@ export function EditDealershipDialog({
   onClose,
   onUpdated,
 }: EditDealershipDialogProps) {
+  const [updateDealership] = useUpdateDealershipMutation();
   const [formData, setFormData] = React.useState({
     name: "",
     legalName: "",
@@ -90,24 +92,16 @@ export function EditDealershipDialog({
         payload.erpDealershipCode = formData.erpDealershipCode;
       }
 
-      const res = await fetch(`/api/dealerships/${dealership.dealershipId}`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(payload),
-      });
+      const data = await updateDealership({ dealershipId: dealership.dealershipId, body: payload }).unwrap();
 
-      const data = await res.json();
-
-      if (!res.ok || !data.success) {
+      if (!data.success) {
         throw new Error(data.error || "Failed to update dealership");
       }
 
       onUpdated(data.data || data.dealership);
       onClose();
     } catch (err: any) {
-      setErrorMessage(err.message || "An unexpected error occurred.");
+      setErrorMessage(err?.data?.error || err.message || "An unexpected error occurred.");
     } finally {
       setIsSubmitting(false);
     }

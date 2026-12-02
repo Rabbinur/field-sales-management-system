@@ -21,6 +21,7 @@ import { StatusTransitionDialog } from "./status-transition-dialog";
 import { DealershipDetailsDrawer } from "./dealership-details-drawer";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useGetDealershipsQuery } from "@/redux";
 
 export function DealershipsView() {
   const currentUser = useAppSelector((state) => state.ui.currentUser);
@@ -34,9 +35,6 @@ export function DealershipsView() {
   const [searchQuery, setSearchQuery] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState<string>("ALL");
 
-  const [isLoading, setIsLoading] = React.useState(true);
-  const [error, setError] = React.useState<string | null>(null);
-
   // Dialog / Drawer states
   const [isCreateOpen, setIsCreateOpen] = React.useState(false);
   const [editingDealership, setEditingDealership] = React.useState<IDealership | null>(null);
@@ -46,48 +44,32 @@ export function DealershipsView() {
   const isSuperAdmin = currentUser?.role === "SOFTWARE_SUPER_ADMIN";
   const isMotherAdmin = currentUser?.role === "MOTHER_COMPANY_ADMIN";
 
-  const fetchDealerships = React.useCallback(async () => {
-    if (isSuperAdmin) {
-      setIsLoading(false);
-      return;
-    }
+  const {
+    data: queryData,
+    isLoading,
+    error: queryError,
+    refetch: fetchDealerships,
+  } = useGetDealershipsQuery(
+    {
+      search: searchQuery.trim() || undefined,
+      status: statusFilter,
+      page: currentPage,
+      limit: pageSize,
+    },
+    { skip: isSuperAdmin }
+  );
 
-    setIsLoading(true);
-    setError(null);
-
-    try {
-      const params = new URLSearchParams();
-      if (searchQuery.trim()) {
-        params.set("search", searchQuery.trim());
-      }
-      if (statusFilter !== "ALL") {
-        params.set("status", statusFilter);
-      }
-      params.set("page", currentPage.toString());
-      params.set("limit", pageSize.toString());
-
-      const res = await fetch(`/api/dealerships?${params.toString()}`);
-      const data = await res.json();
-
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || "Failed to load dealerships");
-      }
-
-      setDealerships(data.data || []);
-      if (data.pagination) {
-        setTotalCount(data.pagination.total);
-        setTotalPages(data.pagination.totalPages);
-      }
-    } catch (err: any) {
-      setError(err.message || "An error occurred loading distribution hubs.");
-    } finally {
-      setIsLoading(false);
-    }
-  }, [searchQuery, statusFilter, currentPage, pageSize, isSuperAdmin]);
+  const error = queryError ? "An error occurred loading distribution hubs." : null;
 
   React.useEffect(() => {
-    fetchDealerships();
-  }, [fetchDealerships]);
+    if (queryData?.success) {
+      setDealerships(queryData.data || queryData.dealerships || []);
+      if (queryData.pagination) {
+        setTotalCount(queryData.pagination.total);
+        setTotalPages(queryData.pagination.totalPages);
+      }
+    }
+  }, [queryData]);
 
   // Handle created dealership
   const handleDealershipCreated = (newDealer: IDealership) => {

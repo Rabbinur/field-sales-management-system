@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React from "react";
 import { ERPConfigDTO } from "@/types/erp/config";
 import { ERPStatusCard } from "./erp-status-card";
 import { ERPCapabilitiesCard } from "./erp-capabilities-card";
@@ -10,32 +10,13 @@ import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { ShieldCheck, ArrowLeft } from "lucide-react";
 import Link from "next/link";
+import { useGetErpConfigQuery } from "@/redux";
 
 export function ERPIntegrationView() {
-  const [config, setConfig] = useState<ERPConfigDTO | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const fetchConfig = useCallback(async (isInitial = false) => {
-    try {
-      if (isInitial) setLoading(true);
-      setError(null);
-      const res = await fetch("/api/integrations/erp");
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || "Failed to load ERP configuration");
-      }
-      setConfig(data.data || data.config);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      if (isInitial) setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchConfig(true);
-  }, [fetchConfig]);
+  const { data, isLoading, error: queryError, refetch: fetchConfig } = useGetErpConfigQuery();
+  const config: ERPConfigDTO | null = data?.success ? data.data || data.config : null;
+  const loading = isLoading;
+  const error = queryError ? "Failed to load ERP configuration" : null;
 
   if (loading) {
     return (

@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Plus, Search, RefreshCw, Store, Phone, MapPin, Edit3, Loader2 } from "lucide-react";
+import { useGetOutletsQuery } from "@/redux";
 import { CreateOutletDialog } from "./create-outlet-dialog";
 import { EditOutletDialog } from "./edit-outlet-dialog";
 
@@ -29,47 +30,34 @@ export function OutletsTab({
   const [searchQuery, setSearchQuery] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState<string>("ALL");
 
-  const [isLoading, setIsLoading] = React.useState(true);
-  const [error, setError] = React.useState<string | null>(null);
-
   // Dialogs
   const [isCreateOpen, setIsCreateOpen] = React.useState(false);
   const [editingOutlet, setEditingOutlet] = React.useState<OutletDTO | null>(null);
 
-  const fetchOutlets = React.useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
+  const {
+    data: queryData,
+    isLoading,
+    error: queryError,
+    refetch: fetchOutlets,
+  } = useGetOutletsQuery({
+    search: searchQuery.trim() || undefined,
+    status: statusFilter,
+    dealershipId,
+    page: currentPage,
+    limit: pageSize,
+  });
 
-    try {
-      const params = new URLSearchParams();
-      if (searchQuery.trim()) params.set("search", searchQuery.trim());
-      if (statusFilter !== "ALL") params.set("status", statusFilter);
-      if (dealershipId && dealershipId !== "all") params.set("dealershipId", dealershipId);
-      params.set("page", currentPage.toString());
-      params.set("limit", pageSize.toString());
-
-      const res = await fetch(`/api/outlets?${params.toString()}`);
-      const data = await res.json();
-
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || "Failed to load outlets.");
-      }
-
-      setOutlets(data.outlets || []);
-      if (data.pagination) {
-        setTotalCount(data.pagination.total);
-        setTotalPages(data.pagination.totalPages);
-      }
-    } catch (err: any) {
-      setError(err.message || "Failed to retrieve outlets.");
-    } finally {
-      setIsLoading(false);
-    }
-  }, [searchQuery, statusFilter, dealershipId, currentPage, pageSize]);
+  const error = queryError ? "Failed to retrieve outlets." : null;
 
   React.useEffect(() => {
-    fetchOutlets();
-  }, [fetchOutlets]);
+    if (queryData?.success) {
+      setOutlets(queryData.outlets || []);
+      if (queryData.pagination) {
+        setTotalCount(queryData.pagination.total);
+        setTotalPages(queryData.pagination.totalPages);
+      }
+    }
+  }, [queryData]);
 
   const handleCreated = (newOutlet: OutletDTO) => {
     setOutlets((prev) => [newOutlet, ...prev]);

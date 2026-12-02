@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Plus, Search, RefreshCw, Navigation, Users2, Calendar, Loader2 } from "lucide-react";
+import { useGetRoutesQuery } from "@/redux";
 import { CreateRouteDialog } from "./create-route-dialog";
 
 interface RoutesTabProps {
@@ -28,45 +29,32 @@ export function RoutesTab({
   const [searchQuery, setSearchQuery] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState<string>("ALL");
 
-  const [isLoading, setIsLoading] = React.useState(true);
-  const [error, setError] = React.useState<string | null>(null);
-
   const [isCreateOpen, setIsCreateOpen] = React.useState(false);
 
-  const fetchRoutes = React.useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
+  const {
+    data: queryData,
+    isLoading,
+    error: queryError,
+    refetch: fetchRoutes,
+  } = useGetRoutesQuery({
+    search: searchQuery.trim() || undefined,
+    status: statusFilter,
+    dealershipId,
+    page: currentPage,
+    limit: pageSize,
+  });
 
-    try {
-      const params = new URLSearchParams();
-      if (searchQuery.trim()) params.set("search", searchQuery.trim());
-      if (statusFilter !== "ALL") params.set("status", statusFilter);
-      if (dealershipId && dealershipId !== "all") params.set("dealershipId", dealershipId);
-      params.set("page", currentPage.toString());
-      params.set("limit", pageSize.toString());
-
-      const res = await fetch(`/api/routes?${params.toString()}`);
-      const data = await res.json();
-
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || "Failed to load routes.");
-      }
-
-      setRoutes(data.routes || []);
-      if (data.pagination) {
-        setTotalCount(data.pagination.total);
-        setTotalPages(data.pagination.totalPages);
-      }
-    } catch (err: any) {
-      setError(err.message || "Failed to retrieve routes.");
-    } finally {
-      setIsLoading(false);
-    }
-  }, [searchQuery, statusFilter, dealershipId, currentPage, pageSize]);
+  const error = queryError ? "Failed to retrieve routes." : null;
 
   React.useEffect(() => {
-    fetchRoutes();
-  }, [fetchRoutes]);
+    if (queryData?.success) {
+      setRoutes(queryData.routes || []);
+      if (queryData.pagination) {
+        setTotalCount(queryData.pagination.total);
+        setTotalPages(queryData.pagination.totalPages);
+      }
+    }
+  }, [queryData]);
 
   const handleCreated = (newRoute: RouteDTO) => {
     setRoutes((prev) => [newRoute, ...prev]);

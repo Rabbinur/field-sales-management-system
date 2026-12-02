@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Loader2, Calendar, AlertCircle } from "lucide-react";
 import { BeatScheduleSelector } from "./beat-schedule-selector";
+import { useCreateBeatMutation, useGetOutletsQuery, useGetSalesRepsQuery } from "@/redux";
 
 interface CreateBeatDialogProps {
   open: boolean;
@@ -66,28 +67,27 @@ export function CreateBeatDialog({
     }
   }, [open, defaultDealershipId, currentUser, dealershipsList]);
 
-  // Fetch available outlets and SRs for dealership
+  const [createBeat] = useCreateBeatMutation();
+  const { data: outletsQueryData } = useGetOutletsQuery(
+    { dealershipId, limit: 100 },
+    { skip: !dealershipId }
+  );
+  const { data: salesRepsQueryData } = useGetSalesRepsQuery(
+    { dealershipId },
+    { skip: !dealershipId }
+  );
+
   React.useEffect(() => {
-    if (!dealershipId) return;
+    if (outletsQueryData?.success && Array.isArray(outletsQueryData.outlets)) {
+      setAvailableOutlets(outletsQueryData.outlets);
+    }
+  }, [outletsQueryData]);
 
-    fetch(`/api/outlets?dealershipId=${encodeURIComponent(dealershipId)}&limit=100`)
-      .then((r) => r.json())
-      .then((d) => {
-        if (d.success && Array.isArray(d.outlets)) {
-          setAvailableOutlets(d.outlets);
-        }
-      })
-      .catch(() => {});
-
-    fetch(`/api/sales-reps?dealershipId=${encodeURIComponent(dealershipId)}`)
-      .then((r) => r.json())
-      .then((d) => {
-        if (d.success && Array.isArray(d.salesReps)) {
-          setAvailableSrs(d.salesReps);
-        }
-      })
-      .catch(() => {});
-  }, [dealershipId]);
+  React.useEffect(() => {
+    if (salesRepsQueryData?.success && Array.isArray(salesRepsQueryData.salesReps)) {
+      setAvailableSrs(salesRepsQueryData.salesReps);
+    }
+  }, [salesRepsQueryData]);
 
   const toggleDay = (day: WeekDay) => {
     setPlannedVisitDays((prev) =>
@@ -141,15 +141,9 @@ export function CreateBeatDialog({
       if (description.trim()) payload.description = description.trim();
       if (assignedSrId.trim()) payload.assignedSrId = assignedSrId.trim();
 
-      const res = await fetch("/api/beats", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
+      const data = await createBeat(payload).unwrap();
 
-      const data = await res.json();
-
-      if (!res.ok || !data.success) {
+      if (!data.success) {
         throw new Error(data.error || "Failed to create beat.");
       }
 

@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Plus, RefreshCw, MapPin, Clock, Calendar, Loader2 } from "lucide-react";
+import { useGetVisitsQuery } from "@/redux";
 import { PlanVisitDialog } from "./plan-visit-dialog";
 
 interface VisitsTabProps {
@@ -37,46 +38,33 @@ export function VisitsTab({
   const [startDate, setStartDate] = React.useState<string>("");
   const [endDate, setEndDate] = React.useState<string>("");
 
-  const [isLoading, setIsLoading] = React.useState(true);
-  const [error, setError] = React.useState<string | null>(null);
-
   const [isPlanOpen, setIsPlanOpen] = React.useState(false);
 
-  const fetchVisits = React.useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
+  const {
+    data: queryData,
+    isLoading,
+    error: queryError,
+    refetch: fetchVisits,
+  } = useGetVisitsQuery({
+    status: statusFilter,
+    startDate: startDate || undefined,
+    endDate: endDate || undefined,
+    dealershipId,
+    page: currentPage,
+    limit: pageSize,
+  });
 
-    try {
-      const params = new URLSearchParams();
-      if (statusFilter !== "ALL") params.set("status", statusFilter);
-      if (startDate) params.set("startDate", startDate);
-      if (endDate) params.set("endDate", endDate);
-      if (dealershipId && dealershipId !== "all") params.set("dealershipId", dealershipId);
-      params.set("page", currentPage.toString());
-      params.set("limit", pageSize.toString());
-
-      const res = await fetch(`/api/visits?${params.toString()}`);
-      const data = await res.json();
-
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || "Failed to load field visits.");
-      }
-
-      setVisits(data.visits || []);
-      if (data.pagination) {
-        setTotalCount(data.pagination.total);
-        setTotalPages(data.pagination.totalPages);
-      }
-    } catch (err: any) {
-      setError(err.message || "Failed to retrieve field visits.");
-    } finally {
-      setIsLoading(false);
-    }
-  }, [statusFilter, startDate, endDate, dealershipId, currentPage, pageSize]);
+  const error = queryError ? "Failed to retrieve field visits." : null;
 
   React.useEffect(() => {
-    fetchVisits();
-  }, [fetchVisits]);
+    if (queryData?.success) {
+      setVisits(queryData.visits || []);
+      if (queryData.pagination) {
+        setTotalCount(queryData.pagination.total);
+        setTotalPages(queryData.pagination.totalPages);
+      }
+    }
+  }, [queryData]);
 
   const handleCreated = (newVisit: VisitDTO) => {
     setVisits((prev) => [newVisit, ...prev]);
