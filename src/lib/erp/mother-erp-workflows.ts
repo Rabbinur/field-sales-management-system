@@ -12,13 +12,16 @@ async function getClientForAuth(
   requestedDealershipId?: string
 ): Promise<{ client: MotherERPHttpClient; businessId: string; dealershipId: string; correlationId: string }> {
   const scope = resolveTenantScope(auth, requestedDealershipId);
-  const dealershipId = scope.dealershipId || scope.allowedDealershipIds[0] || "DEFAULT";
+  const dealershipId =
+    typeof scope.dealershipFilter === "string"
+      ? scope.dealershipFilter
+      : scope.dealershipFilter.$in[0] || "DEFAULT";
   const provider = await ERPService.getProvider(scope.businessId, dealershipId);
 
   if (!(provider instanceof MotherERPProvider)) {
     throw new ERPIntegrationError({
       message: "Active ERP provider is not MotherERPProvider.",
-      category: "CONFIGURATION_ERROR",
+      category: "PROVIDER_UNAVAILABLE",
       statusCode: 503,
       isTransient: false,
     });
@@ -70,10 +73,13 @@ export class MotherERPWorkflows {
       businessId,
       dealershipId,
       actorUserId: auth.user.id,
+      actorName: auth.user.name,
       actorRole: auth.role,
+      eventCategory: "ERP",
       action: result.isNew ? "ERP_CUSTOMER_CREATED" : "ERP_CUSTOMER_LINKED",
       resourceType: "Customer",
       resourceId: result.customerId,
+      description: `Customer ${result.customerCode} ${result.isNew ? "created in" : "linked to"} Mother ERP`,
       correlationId,
       afterSnapshot: { customerCode: result.customerCode, isNew: result.isNew },
     });
@@ -110,10 +116,13 @@ export class MotherERPWorkflows {
       businessId,
       dealershipId,
       actorUserId: auth.user.id,
+      actorName: auth.user.name,
       actorRole: auth.role,
+      eventCategory: "ERP",
       action: "ERP_CUSTOMER_UPDATED",
       resourceType: "Customer",
       resourceId: customerId,
+      description: `Updated customer ${customerId} in Mother ERP`,
       correlationId,
     });
 
@@ -175,10 +184,13 @@ export class MotherERPWorkflows {
       businessId,
       dealershipId,
       actorUserId: auth.user.id,
+      actorName: auth.user.name,
       actorRole: auth.role,
+      eventCategory: "ERP",
       action: "ERP_ORDER_UPDATED",
       resourceType: "Order",
       resourceId: orderId,
+      description: `Updated Mother ERP order ${orderId}`,
       correlationId,
       afterSnapshot: { reason: input.reason || "Order updated" },
     });
@@ -201,10 +213,13 @@ export class MotherERPWorkflows {
       businessId,
       dealershipId,
       actorUserId: auth.user.id,
+      actorName: auth.user.name,
       actorRole: auth.role,
+      eventCategory: "ERP",
       action: "ERP_ORDER_CANCELLED",
       resourceType: "Order",
       resourceId: orderId,
+      description: `Cancelled Mother ERP order ${orderId}`,
       correlationId,
       afterSnapshot: { reason },
     });
@@ -270,10 +285,13 @@ export class MotherERPWorkflows {
       businessId,
       dealershipId,
       actorUserId: auth.user.id,
+      actorName: auth.user.name,
       actorRole: auth.role,
+      eventCategory: "ERP",
       action: "ERP_COLLECTION_RECORDED",
       resourceType: "Collection",
       resourceId: String(recorded.collectionId || input.idempotencyKey),
+      description: `Recorded cash collection of ${input.amount} in Mother ERP`,
       correlationId,
       afterSnapshot: { amount: input.amount, status: recorded.status },
     });
@@ -299,10 +317,13 @@ export class MotherERPWorkflows {
       businessId,
       dealershipId,
       actorUserId: auth.user.id,
+      actorName: auth.user.name,
       actorRole: auth.role,
+      eventCategory: "ERP",
       action: "ERP_COLLECTION_VERIFIED",
       resourceType: "Collection",
       resourceId: collectionId,
+      description: `Verified cash collection ${collectionId} in Mother ERP`,
       correlationId,
     });
 

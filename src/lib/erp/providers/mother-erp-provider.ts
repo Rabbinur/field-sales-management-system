@@ -234,7 +234,7 @@ export class MotherERPProvider implements ERPProvider {
     if (!match) {
       throw new ERPIntegrationError({
         message: `SKU '${input.sku}' not found in Mother ERP`,
-        category: "NOT_FOUND",
+        category: "VALIDATION_ERROR",
         statusCode: 404,
         isTransient: false,
       });
@@ -260,7 +260,7 @@ export class MotherERPProvider implements ERPProvider {
       if (!match) {
         throw new ERPIntegrationError({
           message: `SKU '${inp.sku}' not found in Mother ERP`,
-          category: "NOT_FOUND",
+          category: "VALIDATION_ERROR",
           statusCode: 404,
           isTransient: false,
         });
@@ -285,7 +285,7 @@ export class MotherERPProvider implements ERPProvider {
     if (!match) {
       throw new ERPIntegrationError({
         message: `SKU '${input.sku}' not found in Mother ERP stock`,
-        category: "NOT_FOUND",
+        category: "VALIDATION_ERROR",
         statusCode: 404,
         isTransient: false,
       });

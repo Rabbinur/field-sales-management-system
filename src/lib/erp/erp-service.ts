@@ -110,7 +110,7 @@ export class ERPService {
     if (doc?.providerType === "MOCK" || doc?.isMock) {
       throw new ERPIntegrationError({
         message: "Mock ERP provider is disabled in runtime. Configure MOTHER_ERP credentials.",
-        category: "CONFIGURATION_ERROR",
+        category: "PROVIDER_UNAVAILABLE",
         statusCode: 503,
         isTransient: false,
       });
@@ -131,7 +131,7 @@ export class ERPService {
     if (!baseUrl || baseUrl.includes("mock-erp.internal")) {
       throw new ERPIntegrationError({
         message: "Mother ERP baseUrl is not configured.",
-        category: "CONFIGURATION_ERROR",
+        category: "PROVIDER_UNAVAILABLE",
         statusCode: 503,
         isTransient: false,
       });
@@ -140,7 +140,7 @@ export class ERPService {
     if (!apiKey || !secretKey) {
       throw new ERPIntegrationError({
         message: "Mother ERP API key and secret are not configured.",
-        category: "CONFIGURATION_ERROR",
+        category: "AUTHENTICATION_ERROR",
         statusCode: 503,
         isTransient: false,
       });

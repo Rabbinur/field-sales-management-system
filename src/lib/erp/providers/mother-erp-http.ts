@@ -29,7 +29,7 @@ export class MotherERPHttpClient {
     if (!urlCheck.valid) {
       throw new ERPIntegrationError({
         message: `Invalid Mother ERP baseUrl: ${urlCheck.reason}`,
-        category: "CONFIGURATION_ERROR",
+        category: "VALIDATION_ERROR",
         statusCode: 503,
         isTransient: false,
       });
@@ -38,7 +38,7 @@ export class MotherERPHttpClient {
     if (!creds.apiKey || !creds.secretKey) {
       throw new ERPIntegrationError({
         message: "Mother ERP API key and secret are required.",
-        category: "CONFIGURATION_ERROR",
+        category: "AUTHENTICATION_ERROR",
         statusCode: 503,
         isTransient: false,
       });
@@ -90,7 +90,7 @@ export class MotherERPHttpClient {
         if (res.status === 401 || res.status === 403) {
           throw new ERPIntegrationError({
             message: msg,
-            category: "UNAUTHORIZED",
+            category: res.status === 401 ? "AUTHENTICATION_ERROR" : "AUTHORIZATION_ERROR",
             statusCode: res.status,
             isTransient: false,
           });
@@ -98,7 +98,7 @@ export class MotherERPHttpClient {
         if (res.status === 404) {
           throw new ERPIntegrationError({
             message: msg,
-            category: "NOT_FOUND",
+            category: "VALIDATION_ERROR",
             statusCode: 404,
             isTransient: false,
           });

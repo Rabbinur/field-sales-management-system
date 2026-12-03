@@ -111,7 +111,8 @@ describe("Phase 6: CatalogSyncService Unit & Concurrency Tests", () => {
       expect(status.status).toBe("IDLE");
       expect(status.totalProductsInCatalog).toBe(0);
       expect(status.totalCategoriesCount).toBe(0);
-      expect(status.isMock).toBe(true);
+      expect(status.providerType).toBe("MOTHER_ERP");
+      expect(status.isMock).toBe(false);
     });
 
     it("returns correct aggregated metrics when sync record exists", async () => {

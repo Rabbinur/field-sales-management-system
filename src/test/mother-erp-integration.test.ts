@@ -57,7 +57,7 @@ describe("FSMS <-> Mother ERP Real Integration", () => {
     });
 
     await expect(ERPService.getProvider("BIZ-1")).rejects.toMatchObject({
-      category: "CONFIGURATION_ERROR",
+      category: "PROVIDER_UNAVAILABLE",
       statusCode: 503,
     });
 
@@ -155,7 +155,7 @@ describe("FSMS <-> Mother ERP Real Integration", () => {
         }
       )
     ).rejects.toMatchObject({
-      category: "UNAUTHORIZED",
+      category: "AUTHENTICATION_ERROR",
       statusCode: 401,
     });
   });
