@@ -6,6 +6,7 @@ import type {
   OfflineProductDoc,
   OfflineRouteDoc,
   OfflineSyncMetaDoc,
+  OfflineTargetDoc,
   OfflineVisitDoc,
 } from "@/types/offline";
 
@@ -16,6 +17,7 @@ export interface PullSyncPayload {
   outlets?: OfflineOutletDoc[];
   visits?: OfflineVisitDoc[];
   products?: OfflineProductDoc[];
+  targets?: OfflineTargetDoc[];
   checkpointCursor?: string;
   nextCursor?: string;
   datasetVersion?: string;
@@ -79,6 +81,10 @@ export async function applyPullPayloadToRxDB(
   if (payload.products?.length) {
     await db.products.bulkUpsert(payload.products);
     count += payload.products.length;
+  }
+  if (payload.targets?.length) {
+    await db.targets.bulkUpsert(payload.targets);
+    count += payload.targets.length;
   }
 
   const nowIso = new Date().toISOString();

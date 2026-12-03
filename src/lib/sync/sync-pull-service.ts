@@ -1,6 +1,7 @@
 import { connectToDatabase } from "@/lib/db/mongodb";
-import { Beat, Dealership, Outlet, Product, Route, Visit } from "@/models";
+import { Beat, Dealership, Outlet, Product, Route, SalesTarget, Visit } from "@/models";
 import { resolveTenantScope } from "@/lib/auth/tenant";
+import { TargetAchievementService } from "@/lib/targets/target-achievement-service";
 import type { AuthContext } from "@/types/auth";
 import type {
   OfflineBeatDoc,
@@ -8,6 +9,7 @@ import type {
   OfflineOutletDoc,
   OfflineProductDoc,
   OfflineRouteDoc,
+  OfflineTargetDoc,
   OfflineVisitDoc,
 } from "@/types/offline";
 
@@ -154,7 +156,7 @@ export class SyncPullService {
       updatedAt: nowIso,
     };
 
-    const [beatsRaw, routesRaw, outletsRaw, visitsRaw, productsRaw] = await Promise.all([
+    const [beatsRaw, routesRaw, outletsRaw, visitsRaw, productsRaw, targetsRaw] = await Promise.all([
       Beat.find({ ...this.buildSrFilter(auth, "assignedSrId"), status: "ACTIVE" }).limit(100).lean(),
       Route.find({ ...this.buildSrFilter(auth, "assignedSrId"), status: "ACTIVE" }).limit(100).lean(),
       Outlet.find({ ...this.buildSrFilter(auth, "assignedSrId"), status: "ACTIVE" }).limit(200).lean(),
@@ -163,7 +165,38 @@ export class SyncPullService {
         .limit(200)
         .lean(),
       Product.find({ businessId: scope.businessId, status: "ACTIVE" }).limit(200).lean(),
+      SalesTarget.find({ ...this.buildSrFilter(auth, "srId"), targetLevel: "SALES_REPRESENTATIVE", status: { $in: ["ACTIVE", "PAUSED"] } })
+        .limit(50)
+        .lean(),
     ]);
+
+    const targets: OfflineTargetDoc[] = await Promise.all(
+      targetsRaw.map(async (t) => {
+        const ach = await TargetAchievementService.computeTargetAchievement(t);
+        return {
+          targetId: t.targetId,
+          targetNumber: t.targetNumber,
+          businessId: scope.businessId,
+          dealershipId: String(t.dealershipId || ""),
+          srId: String(t.srId || ""),
+          targetName: t.targetName,
+          targetMetric: t.targetMetric,
+          periodType: t.periodType,
+          periodStart: t.periodStart,
+          periodEnd: t.periodEnd,
+          targetValue: t.targetValue,
+          achievedValue: ach.achievedValue,
+          remainingValue: ach.remainingValue,
+          achievementPercentage: ach.achievementPercentage,
+          unit: t.unit,
+          currency: t.currency,
+          status: t.status,
+          isDeleted: t.status === "CANCELLED",
+          computedAt: ach.computedAt,
+          updatedAt: t.updatedAt ? new Date(t.updatedAt).toISOString() : nowIso,
+        };
+      })
+    );
 
     return {
       context,
@@ -172,6 +205,7 @@ export class SyncPullService {
       outlets: outletsRaw.map((o) => mapOutlet(o as unknown as Record<string, unknown>, scope.businessId)),
       visits: visitsRaw.map((v) => mapVisit(v as unknown as Record<string, unknown>, scope.businessId)),
       products: productsRaw.map((p) => mapProduct(p as unknown as Record<string, unknown>, scope.businessId)),
+      targets,
       checkpointCursor: nowIso,
       datasetVersion: "v1",
     };

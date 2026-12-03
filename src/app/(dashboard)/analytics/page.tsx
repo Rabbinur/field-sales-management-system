@@ -1,11 +1,5 @@
-import { PlaceholderPage } from "@/components/shared/placeholder-page";
+import { AnalyticsOverviewView } from "@/features/analytics/components/analytics-overview-view";
 
 export default function AnalyticsPage() {
-  return (
-    <PlaceholderPage
-      title="Targets & Performance Analytics"
-      phase="Phase 14"
-      description="Comprehensive revenue reports, SR visit completion metrics, and product sales velocity."
-    />
-  );
+  return <AnalyticsOverviewView />;
 }

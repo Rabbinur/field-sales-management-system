@@ -4,6 +4,7 @@ import type {
   OfflineMutationDoc,
   OfflineSyncMetaDoc,
   OfflineConflictDoc,
+  OfflineTargetDoc,
 } from "@/types/offline";
 
 export const orderDraftSchema: RxJsonSchema<OfflineOrderDraftDoc> = {
@@ -154,4 +155,34 @@ export const conflictSchema: RxJsonSchema<OfflineConflictDoc> = {
     "detectedAt",
   ],
   indexes: ["status", "userId", "businessId", "entityType", "detectedAt"],
+};
+
+export const targetSchema: RxJsonSchema<OfflineTargetDoc> = {
+  version: 0,
+  primaryKey: "targetId",
+  type: "object",
+  properties: {
+    targetId: { type: "string", maxLength: 100 },
+    targetNumber: { type: "string" },
+    businessId: { type: "string", maxLength: 100 },
+    dealershipId: { type: "string", maxLength: 100 },
+    srId: { type: "string", maxLength: 100 },
+    targetName: { type: "string" },
+    targetMetric: { type: "string" },
+    periodType: { type: "string" },
+    periodStart: { type: "string" },
+    periodEnd: { type: "string" },
+    targetValue: { type: "number" },
+    achievedValue: { type: "number" },
+    remainingValue: { type: "number" },
+    achievementPercentage: { type: "number" },
+    unit: { type: "string" },
+    currency: { type: "string" },
+    status: { type: "string", maxLength: 32 },
+    isDeleted: { type: "boolean" },
+    computedAt: { type: "string" },
+    updatedAt: { type: "string", maxLength: 64 },
+  },
+  required: ["targetId", "businessId", "srId", "status", "updatedAt"],
+  indexes: ["businessId", "srId", "status"],
 };

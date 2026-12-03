@@ -14,6 +14,7 @@ import { SrCheckInDialog } from "@/features/sr-mobile/components/sr-check-in-dia
 import { SrCheckOutDialog } from "@/features/sr-mobile/components/sr-check-out-dialog";
 import { SrActiveVisitBanner } from "@/features/sr-mobile/components/sr-active-visit-banner";
 import { SrKpiGrid } from "@/features/sr-mobile/components/sr-kpi-grid";
+import { SrTargetsCard } from "@/features/sr-mobile/components/sr-targets-card";
 
 export default function SrHomePage() {
   const { db, user, isReady, triggerSync } = useOfflineSync();
@@ -111,6 +112,8 @@ export default function SrHomePage() {
           pendingCount: plannedToday,
         }}
       />
+
+      <SrTargetsCard />
 
       <div className="grid grid-cols-2 gap-2.5">
         <Link

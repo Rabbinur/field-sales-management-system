@@ -41,6 +41,9 @@ export const baseApi = createApi({
     "Reconciliation",
     "ReconciliationSummary",
     "ReconciliationRun",
+    "Target",
+    "TargetAchievement",
+    "Analytics",
   ],
   endpoints: () => ({}),
 });

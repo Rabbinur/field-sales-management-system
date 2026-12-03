@@ -15,3 +15,5 @@ export * from "@/features/custom-orders/api/custom-orders-api";
 export * from "@/features/products/api/products-api";
 export * from "@/features/reconciliation/api/reconciliation-api";
 export * from "@/features/offline/api/sync-api";
+export * from "@/features/targets/api/targets-api";
+export * from "@/features/analytics/api/analytics-api";

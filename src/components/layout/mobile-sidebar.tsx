@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import {
   X,
   LayoutDashboard,
+  Target,
   ShoppingBag,
   Clock,
   Sparkles,
@@ -28,6 +29,7 @@ import { cn } from "@/lib/utils";
 
 const iconMap: Record<string, LucideIcon> = {
   LayoutDashboard,
+  Target,
   ShoppingBag,
   Clock,
   Sparkles,

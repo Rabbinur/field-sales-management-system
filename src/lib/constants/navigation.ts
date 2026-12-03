@@ -77,10 +77,16 @@ export const navigationSections: NavSection[] = [
     title: "Governance & Management",
     items: [
       {
+        title: "Targets",
+        href: "/targets",
+        icon: "Target",
+        badge: "Live",
+      },
+      {
         title: "Targets & Analytics",
         href: "/analytics",
         icon: "BarChart3",
-        isPlaceholder: true,
+        badge: "Live",
       },
       {
         title: "Notifications",

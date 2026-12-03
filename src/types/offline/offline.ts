@@ -239,3 +239,26 @@ export interface OfflineConflictDoc {
   detectedAt: string;
   historyJson: string;
 }
+
+export interface OfflineTargetDoc {
+  targetId: string;
+  targetNumber: string;
+  businessId: string;
+  dealershipId: string;
+  srId: string;
+  targetName: string;
+  targetMetric: string;
+  periodType: string;
+  periodStart: string;
+  periodEnd: string;
+  targetValue: number;
+  achievedValue: number;
+  remainingValue: number;
+  achievementPercentage: number;
+  unit: string;
+  currency: string;
+  status: string;
+  isDeleted: boolean;
+  computedAt: string;
+  updatedAt: string;
+}
