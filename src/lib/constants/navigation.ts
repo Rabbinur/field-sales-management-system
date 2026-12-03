@@ -92,7 +92,13 @@ export const navigationSections: NavSection[] = [
         title: "Notifications",
         href: "/notifications",
         icon: "Bell",
-        isPlaceholder: true,
+        badge: "Live",
+      },
+      {
+        title: "Audit Logs",
+        href: "/audit-logs",
+        icon: "ShieldCheck",
+        badge: "Read-Only",
       },
       {
         title: "Settings",

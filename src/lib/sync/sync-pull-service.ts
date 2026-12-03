@@ -1,11 +1,12 @@
 import { connectToDatabase } from "@/lib/db/mongodb";
-import { Beat, Dealership, Outlet, Product, Route, SalesTarget, Visit } from "@/models";
+import { Beat, Dealership, Notification, Outlet, Product, Route, SalesTarget, Visit } from "@/models";
 import { resolveTenantScope } from "@/lib/auth/tenant";
 import { TargetAchievementService } from "@/lib/targets/target-achievement-service";
 import type { AuthContext } from "@/types/auth";
 import type {
   OfflineBeatDoc,
   OfflineContextDoc,
+  OfflineNotificationDoc,
   OfflineOutletDoc,
   OfflineProductDoc,
   OfflineRouteDoc,
@@ -156,7 +157,7 @@ export class SyncPullService {
       updatedAt: nowIso,
     };
 
-    const [beatsRaw, routesRaw, outletsRaw, visitsRaw, productsRaw, targetsRaw] = await Promise.all([
+    const [beatsRaw, routesRaw, outletsRaw, visitsRaw, productsRaw, targetsRaw, notifsRaw] = await Promise.all([
       Beat.find({ ...this.buildSrFilter(auth, "assignedSrId"), status: "ACTIVE" }).limit(100).lean(),
       Route.find({ ...this.buildSrFilter(auth, "assignedSrId"), status: "ACTIVE" }).limit(100).lean(),
       Outlet.find({ ...this.buildSrFilter(auth, "assignedSrId"), status: "ACTIVE" }).limit(200).lean(),
@@ -168,7 +169,25 @@ export class SyncPullService {
       SalesTarget.find({ ...this.buildSrFilter(auth, "srId"), targetLevel: "SALES_REPRESENTATIVE", status: { $in: ["ACTIVE", "PAUSED"] } })
         .limit(50)
         .lean(),
+      Notification.find({ businessId: scope.businessId, recipientUserId: auth.user.id, status: { $in: ["UNREAD", "READ"] } })
+        .sort({ createdAt: -1 })
+        .limit(30)
+        .lean(),
     ]);
+
+    const notifications: OfflineNotificationDoc[] = notifsRaw.map((n) => ({
+      notificationId: n.notificationId,
+      businessId: scope.businessId,
+      recipientUserId: n.recipientUserId,
+      category: n.category,
+      title: n.title,
+      message: n.message,
+      actionUrl: n.actionUrl || "",
+      status: n.status,
+      isRead: Boolean(n.isRead),
+      createdAt: n.createdAt ? new Date(n.createdAt).toISOString() : nowIso,
+      updatedAt: n.updatedAt ? new Date(n.updatedAt).toISOString() : nowIso,
+    }));
 
     const targets: OfflineTargetDoc[] = await Promise.all(
       targetsRaw.map(async (t) => {
@@ -206,6 +225,7 @@ export class SyncPullService {
       visits: visitsRaw.map((v) => mapVisit(v as unknown as Record<string, unknown>, scope.businessId)),
       products: productsRaw.map((p) => mapProduct(p as unknown as Record<string, unknown>, scope.businessId)),
       targets,
+      notifications,
       checkpointCursor: nowIso,
       datasetVersion: "v1",
     };

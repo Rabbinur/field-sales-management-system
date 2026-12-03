@@ -4,7 +4,6 @@ import * as React from "react";
 import {
   Menu,
   Search,
-  Bell,
   ChevronDown,
   LogOut,
   Shield,
@@ -31,6 +30,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { AuthUserDTO, UserRole } from "@/types/auth";
 import { useLogoutMutation } from "@/redux";
+import { NotificationBell } from "@/features/notifications/components/notification-bell";
 
 interface TopNavProps {
   pageTitle?: string;
@@ -182,17 +182,7 @@ export function TopNav({
         )}
 
         {/* Notification Bell */}
-        <Button
-          variant="outline"
-          size="icon"
-          className="relative h-8 w-8 text-slate-600 border-border"
-          aria-label="Notifications"
-        >
-          <Bell className="h-4 w-4" />
-          <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-600 text-[9px] font-bold text-white">
-            3
-          </span>
-        </Button>
+        <NotificationBell />
 
         {/* User Profile Dropdown */}
         <DropdownMenu>

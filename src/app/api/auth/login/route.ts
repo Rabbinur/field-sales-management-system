@@ -7,6 +7,7 @@ import { createSession } from "@/lib/auth/session";
 import { setSessionCookie } from "@/lib/auth/cookies";
 import { loginRateLimiter } from "@/lib/auth/rate-limiter";
 import { validateCsrfOrigin } from "@/lib/auth/csrf";
+import { AuditService } from "@/lib/audit/audit-service";
 
 const loginSchema = z.object({
   email: z.string().email("Please provide a valid email address"),
@@ -126,6 +127,20 @@ export async function POST(req: NextRequest) {
 
     // 8. Set HttpOnly secure cookie
     await setSessionCookie(sessionToken);
+
+    await AuditService.recordSafely({
+      businessId: membership.businessId || "PLATFORM",
+      dealershipId: membership.dealershipId ?? null,
+      actorUserId: user._id.toString(),
+      actorName: user.name,
+      actorRole: membership.role,
+      eventCategory: "SECURITY",
+      action: "AUTH_LOGIN_SUCCESS",
+      resourceType: "SESSION",
+      resourceId: user._id.toString(),
+      description: `User ${user.email} signed in.`,
+      outcome: "SUCCESS",
+    });
 
     // Return safe user DTO (never returning passwords or raw session secrets)
     return NextResponse.json({

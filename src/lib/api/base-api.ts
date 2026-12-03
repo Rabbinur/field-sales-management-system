@@ -44,6 +44,10 @@ export const baseApi = createApi({
     "Target",
     "TargetAchievement",
     "Analytics",
+    "Notification",
+    "NotificationCount",
+    "NotificationPreference",
+    "AuditLog",
   ],
   endpoints: () => ({}),
 });

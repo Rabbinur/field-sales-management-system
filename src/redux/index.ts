@@ -17,3 +17,5 @@ export * from "@/features/reconciliation/api/reconciliation-api";
 export * from "@/features/offline/api/sync-api";
 export * from "@/features/targets/api/targets-api";
 export * from "@/features/analytics/api/analytics-api";
+export * from "@/features/notifications/api/notifications-api";
+export * from "@/features/audit-logs/api/audit-logs-api";

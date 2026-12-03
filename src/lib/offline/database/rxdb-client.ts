@@ -15,6 +15,7 @@ import type {
   OfflineSyncMetaDoc,
   OfflineConflictDoc,
   OfflineTargetDoc,
+  OfflineNotificationDoc,
 } from "@/types/offline";
 import {
   srContextSchema,
@@ -30,6 +31,7 @@ import {
   syncMetaSchema,
   conflictSchema,
   targetSchema,
+  notificationSchema,
 } from "../collections/order-schemas";
 import { outletMigrationStrategies, visitMigrationStrategies } from "./migrations";
 import { classifyStorageError, OfflineStorageError } from "../storage/storage-guard";
@@ -46,6 +48,7 @@ export interface OfflineCollections {
   sync_meta: RxCollection<OfflineSyncMetaDoc>;
   conflicts: RxCollection<OfflineConflictDoc>;
   targets: RxCollection<OfflineTargetDoc>;
+  notifications: RxCollection<OfflineNotificationDoc>;
 }
 
 export type OfflineDatabase = RxDatabase<OfflineCollections>;
@@ -113,6 +116,7 @@ async function createAndRegisterCollections(
     sync_meta: { schema: syncMetaSchema },
     conflicts: { schema: conflictSchema },
     targets: { schema: targetSchema },
+    notifications: { schema: notificationSchema },
   });
 
   return db;

@@ -8,6 +8,8 @@ import type { SalesTargetDocument } from "@/models/sales-target";
 import { assertValidTargetTransition } from "./target-lifecycle";
 import { TargetAchievementService } from "./target-achievement-service";
 import { toTargetDTO } from "./target-mappers";
+import { AuditService } from "@/lib/audit/audit-service";
+import { notifyTargetEvent } from "@/lib/notifications/notification-events";
 
 export async function getMutableTargetDoc(
   auth: AuthContext,
@@ -50,6 +52,31 @@ export async function transitionTargetStatus(
     timestamp: new Date().toISOString(),
   });
   await doc.save();
+
+  await AuditService.recordSafely({
+    businessId: doc.businessId,
+    dealershipId: doc.dealershipId,
+    actorUserId: auth.user.id,
+    actorName: auth.user.name,
+    actorRole: auth.role,
+    eventCategory: "TARGETS",
+    action: `TARGET_${nextStatus}`,
+    resourceType: "TARGET",
+    resourceId: doc.targetId,
+    description: `Target ${doc.targetNumber} transitioned from ${prev} to ${nextStatus}.`,
+    beforeSnapshot: { status: prev },
+    afterSnapshot: { status: nextStatus },
+  });
+  await notifyTargetEvent({
+    businessId: doc.businessId,
+    dealershipId: doc.dealershipId,
+    srId: doc.srId,
+    targetId: doc.targetId,
+    targetNumber: doc.targetNumber,
+    eventType: nextStatus === "PAUSED" ? "TARGET_PAUSED" : nextStatus === "CANCELLED" ? "TARGET_CANCELLED" : "TARGET_UPDATED",
+    title: `Target ${doc.targetNumber} ${nextStatus}`,
+    message: `Target "${doc.targetName}" is now ${nextStatus}.`,
+  });
 
   const ach = await TargetAchievementService.computeTargetAchievement(doc);
   return toTargetDTO(doc, ach);

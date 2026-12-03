@@ -8,6 +8,7 @@ import type {
   OfflineSyncMetaDoc,
   OfflineTargetDoc,
   OfflineVisitDoc,
+  OfflineNotificationDoc,
 } from "@/types/offline";
 
 export interface PullSyncPayload {
@@ -18,6 +19,7 @@ export interface PullSyncPayload {
   visits?: OfflineVisitDoc[];
   products?: OfflineProductDoc[];
   targets?: OfflineTargetDoc[];
+  notifications?: OfflineNotificationDoc[];
   checkpointCursor?: string;
   nextCursor?: string;
   datasetVersion?: string;
@@ -85,6 +87,10 @@ export async function applyPullPayloadToRxDB(
   if (payload.targets?.length) {
     await db.targets.bulkUpsert(payload.targets);
     count += payload.targets.length;
+  }
+  if (payload.notifications?.length) {
+    await db.notifications.bulkUpsert(payload.notifications);
+    count += payload.notifications.length;
   }
 
   const nowIso = new Date().toISOString();

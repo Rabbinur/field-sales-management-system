@@ -262,3 +262,17 @@ export interface OfflineTargetDoc {
   computedAt: string;
   updatedAt: string;
 }
+
+export interface OfflineNotificationDoc {
+  notificationId: string;
+  businessId: string;
+  recipientUserId: string;
+  category: string;
+  title: string;
+  message: string;
+  actionUrl: string;
+  status: string;
+  isRead: boolean;
+  createdAt: string;
+  updatedAt: string;
+}

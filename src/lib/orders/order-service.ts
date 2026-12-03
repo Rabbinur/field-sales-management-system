@@ -21,6 +21,8 @@ import {
 } from "./mappers";
 import { OrderValidationService } from "./validation-service";
 import { dispatchOrderToERP } from "./erp-dispatch";
+import { AuditService } from "@/lib/audit/audit-service";
+import { notifyOrderEvent } from "@/lib/notifications/notification-events";
 
 export interface CreateOrderResult {
   order: OrderDTO;
@@ -142,6 +144,32 @@ export class OrderService {
       });
 
       const updatedOrder = await dispatchOrderToERP(orderDoc, auth.user.id);
+      void AuditService.recordSafely({
+        businessId,
+        dealershipId: updatedOrder.dealershipId,
+        actorUserId: auth.user.id,
+        actorName: auth.user.name,
+        actorRole: auth.role,
+        eventCategory: "ORDERS",
+        action: "ORDER_CREATED",
+        resourceType: "ORDER",
+        resourceId: updatedOrder.orderNumber,
+        description: `Regular order ${updatedOrder.orderNumber} created (${updatedOrder.status}).`,
+        afterSnapshot: {
+          orderNumber: updatedOrder.orderNumber,
+          status: updatedOrder.status,
+          grandTotal: updatedOrder.grandTotal,
+        },
+      });
+      void notifyOrderEvent({
+        businessId,
+        dealershipId: updatedOrder.dealershipId,
+        orderNumber: updatedOrder.orderNumber,
+        salesRepId: updatedOrder.salesRepId,
+        eventType: updatedOrder.status === "ERP_ACCEPTED" ? "ORDER_ERP_ACCEPTED" : "ORDER_SUBMITTED",
+        title: `Order ${updatedOrder.orderNumber}`,
+        message: `Order ${updatedOrder.orderNumber} status: ${updatedOrder.status}.`,
+      });
       return { order: toOrderDTO(updatedOrder), isIdempotentReplay: false, httpStatus: 201 };
     } catch (err: unknown) {
       if (!orderDoc) {

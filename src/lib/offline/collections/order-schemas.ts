@@ -5,6 +5,7 @@ import type {
   OfflineSyncMetaDoc,
   OfflineConflictDoc,
   OfflineTargetDoc,
+  OfflineNotificationDoc,
 } from "@/types/offline";
 
 export const orderDraftSchema: RxJsonSchema<OfflineOrderDraftDoc> = {
@@ -185,4 +186,25 @@ export const targetSchema: RxJsonSchema<OfflineTargetDoc> = {
   },
   required: ["targetId", "businessId", "srId", "status", "updatedAt"],
   indexes: ["businessId", "srId", "status"],
+};
+
+export const notificationSchema: RxJsonSchema<OfflineNotificationDoc> = {
+  version: 0,
+  primaryKey: "notificationId",
+  type: "object",
+  properties: {
+    notificationId: { type: "string", maxLength: 100 },
+    businessId: { type: "string", maxLength: 100 },
+    recipientUserId: { type: "string", maxLength: 100 },
+    category: { type: "string" },
+    title: { type: "string" },
+    message: { type: "string" },
+    actionUrl: { type: "string" },
+    status: { type: "string", maxLength: 32 },
+    isRead: { type: "boolean" },
+    createdAt: { type: "string", maxLength: 64 },
+    updatedAt: { type: "string", maxLength: 64 },
+  },
+  required: ["notificationId", "businessId", "recipientUserId", "status", "createdAt", "updatedAt"],
+  indexes: ["recipientUserId", "status", "createdAt"],
 };
