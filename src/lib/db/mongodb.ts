@@ -23,8 +23,14 @@ export async function connectToDatabase(): Promise<typeof mongoose> {
   }
 
   if (!cached!.promise) {
+    const maxPoolSize = Number(process.env.MONGODB_MAX_POOL_SIZE || 20);
+    const minPoolSize = Number(process.env.MONGODB_MIN_POOL_SIZE || 2);
     const opts: mongoose.ConnectOptions = {
       bufferCommands: false,
+      maxPoolSize: Number.isFinite(maxPoolSize) && maxPoolSize > 0 ? maxPoolSize : 20,
+      minPoolSize: Number.isFinite(minPoolSize) && minPoolSize >= 0 ? minPoolSize : 2,
+      maxIdleTimeMS: 30000,
+      socketTimeoutMS: 45000,
       serverSelectionTimeoutMS: 15000, // 15s timeout for resilient Atlas connectivity
       connectTimeoutMS: 20000,
     };

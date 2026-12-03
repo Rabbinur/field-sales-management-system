@@ -114,6 +114,9 @@ ProductSchema.index({ businessId: 1, sku: 1 }, { unique: true });
 ProductSchema.index({ businessId: 1, erpProductId: 1 }, { unique: true });
 // Compound index for catalog querying and category filtering
 ProductSchema.index({ businessId: 1, category: 1, isActive: 1 });
+// Compound index for sorted catalog listing & incremental sync pulls
+ProductSchema.index({ businessId: 1, isActive: 1, name: 1 });
+ProductSchema.index({ businessId: 1, updatedAt: 1 });
 
 export const Product: Model<ProductDocument> =
   mongoose.models.Product || mongoose.model<ProductDocument>("Product", ProductSchema);

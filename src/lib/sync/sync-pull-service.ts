@@ -2,6 +2,7 @@ import { connectToDatabase } from "@/lib/db/mongodb";
 import { Beat, Dealership, Notification, Outlet, Product, Route, SalesTarget, Visit } from "@/models";
 import { resolveTenantScope } from "@/lib/auth/tenant";
 import { TargetAchievementService } from "@/lib/targets/target-achievement-service";
+import { measureAsync } from "@/lib/observability/perf-metrics";
 import type { AuthContext } from "@/types/auth";
 import type {
   OfflineBeatDoc,
@@ -165,7 +166,7 @@ export class SyncPullService {
         .sort({ plannedDate: -1 })
         .limit(200)
         .lean(),
-      Product.find({ businessId: scope.businessId, status: "ACTIVE" }).limit(200).lean(),
+      Product.find({ businessId: scope.businessId, status: "ACTIVE" }).select("-metadata").limit(200).lean(),
       SalesTarget.find({ ...this.buildSrFilter(auth, "srId"), targetLevel: "SALES_REPRESENTATIVE", status: { $in: ["ACTIVE", "PAUSED"] } })
         .limit(50)
         .lean(),
@@ -189,33 +190,39 @@ export class SyncPullService {
       updatedAt: n.updatedAt ? new Date(n.updatedAt).toISOString() : nowIso,
     }));
 
-    const targets: OfflineTargetDoc[] = await Promise.all(
-      targetsRaw.map(async (t) => {
-        const ach = await TargetAchievementService.computeTargetAchievement(t);
-        return {
-          targetId: t.targetId,
-          targetNumber: t.targetNumber,
-          businessId: scope.businessId,
-          dealershipId: String(t.dealershipId || ""),
-          srId: String(t.srId || ""),
-          targetName: t.targetName,
-          targetMetric: t.targetMetric,
-          periodType: t.periodType,
-          periodStart: t.periodStart,
-          periodEnd: t.periodEnd,
-          targetValue: t.targetValue,
-          achievedValue: ach.achievedValue,
-          remainingValue: ach.remainingValue,
-          achievementPercentage: ach.achievementPercentage,
-          unit: t.unit,
-          currency: t.currency,
-          status: t.status,
-          isDeleted: t.status === "CANCELLED",
-          computedAt: ach.computedAt,
-          updatedAt: t.updatedAt ? new Date(t.updatedAt).toISOString() : nowIso,
-        };
-      })
-    );
+    // Bound concurrent target achievement computations in chunks of 5
+    const targets: OfflineTargetDoc[] = [];
+    for (let i = 0; i < targetsRaw.length; i += 5) {
+      const chunk = targetsRaw.slice(i, i + 5);
+      const chunkDocs = await Promise.all(
+        chunk.map(async (t) => {
+          const ach = await TargetAchievementService.computeTargetAchievement(t);
+          return {
+            targetId: t.targetId,
+            targetNumber: t.targetNumber,
+            businessId: scope.businessId,
+            dealershipId: String(t.dealershipId || ""),
+            srId: String(t.srId || ""),
+            targetName: t.targetName,
+            targetMetric: t.targetMetric,
+            periodType: t.periodType,
+            periodStart: t.periodStart,
+            periodEnd: t.periodEnd,
+            targetValue: t.targetValue,
+            achievedValue: ach.achievedValue,
+            remainingValue: ach.remainingValue,
+            achievementPercentage: ach.achievementPercentage,
+            unit: t.unit,
+            currency: t.currency,
+            status: t.status,
+            isDeleted: t.status === "CANCELLED",
+            computedAt: ach.computedAt,
+            updatedAt: t.updatedAt ? new Date(t.updatedAt).toISOString() : nowIso,
+          };
+        })
+      );
+      targets.push(...chunkDocs);
+    }
 
     return {
       context,
@@ -232,45 +239,48 @@ export class SyncPullService {
   }
 
   public static async pullIncremental(auth: AuthContext, cursor?: string, limit = 100) {
-    await connectToDatabase();
-    const scope = resolveTenantScope(auth);
-    const cursorDate = cursor ? new Date(cursor) : new Date(0);
-    const validCursor = Number.isNaN(cursorDate.getTime()) ? new Date(0) : cursorDate;
-    const updatedFilter = { updatedAt: { $gt: validCursor } };
+    return measureAsync("sync.pullIncremental", async () => {
+      await connectToDatabase();
+      const scope = resolveTenantScope(auth);
+      const boundedLimit = Math.min(200, Math.max(1, limit));
+      const cursorDate = cursor ? new Date(cursor) : new Date(0);
+      const validCursor = Number.isNaN(cursorDate.getTime()) ? new Date(0) : cursorDate;
+      const updatedFilter = { updatedAt: { $gt: validCursor } };
 
-    const [beatsRaw, routesRaw, outletsRaw, visitsRaw, productsRaw] = await Promise.all([
-      Beat.find({ ...this.buildSrFilter(auth, "assignedSrId"), ...updatedFilter }).sort({ updatedAt: 1 }).limit(limit).lean(),
-      Route.find({ ...this.buildSrFilter(auth, "assignedSrId"), ...updatedFilter }).sort({ updatedAt: 1 }).limit(limit).lean(),
-      Outlet.find({ ...this.buildSrFilter(auth, "assignedSrId"), ...updatedFilter }).sort({ updatedAt: 1 }).limit(limit).lean(),
-      Visit.find({ ...this.buildSrFilter(auth, "srId"), ...updatedFilter }).sort({ updatedAt: 1 }).limit(limit).lean(),
-      Product.find({ businessId: scope.businessId, ...updatedFilter }).sort({ updatedAt: 1 }).limit(limit).lean(),
-    ]);
+      const [beatsRaw, routesRaw, outletsRaw, visitsRaw, productsRaw] = await Promise.all([
+        Beat.find({ ...this.buildSrFilter(auth, "assignedSrId"), ...updatedFilter }).sort({ updatedAt: 1 }).limit(boundedLimit).lean(),
+        Route.find({ ...this.buildSrFilter(auth, "assignedSrId"), ...updatedFilter }).sort({ updatedAt: 1 }).limit(boundedLimit).lean(),
+        Outlet.find({ ...this.buildSrFilter(auth, "assignedSrId"), ...updatedFilter }).sort({ updatedAt: 1 }).limit(boundedLimit).lean(),
+        Visit.find({ ...this.buildSrFilter(auth, "srId"), ...updatedFilter }).sort({ updatedAt: 1 }).limit(boundedLimit).lean(),
+        Product.find({ businessId: scope.businessId, ...updatedFilter }).select("-metadata").sort({ updatedAt: 1 }).limit(boundedLimit).lean(),
+      ]);
 
-    const beats = beatsRaw.map((b) => mapBeat(b as unknown as Record<string, unknown>, scope.businessId));
-    const routes = routesRaw.map((r) => mapRoute(r as unknown as Record<string, unknown>, scope.businessId));
-    const outlets = outletsRaw.map((o) => mapOutlet(o as unknown as Record<string, unknown>, scope.businessId));
-    const visits = visitsRaw.map((v) => mapVisit(v as unknown as Record<string, unknown>, scope.businessId));
-    const products = productsRaw.map((p) => mapProduct(p as unknown as Record<string, unknown>, scope.businessId));
+      const beats = beatsRaw.map((b) => mapBeat(b as unknown as Record<string, unknown>, scope.businessId));
+      const routes = routesRaw.map((r) => mapRoute(r as unknown as Record<string, unknown>, scope.businessId));
+      const outlets = outletsRaw.map((o) => mapOutlet(o as unknown as Record<string, unknown>, scope.businessId));
+      const visits = visitsRaw.map((v) => mapVisit(v as unknown as Record<string, unknown>, scope.businessId));
+      const products = productsRaw.map((p) => mapProduct(p as unknown as Record<string, unknown>, scope.businessId));
 
-    const allDates = [...beats, ...routes, ...outlets, ...visits, ...products]
-      .map((item) => item.updatedAt)
-      .sort();
-    const nextCursor = allDates.length > 0 ? allDates[allDates.length - 1] : validCursor.toISOString();
-    const hasMore =
-      beats.length >= limit ||
-      routes.length >= limit ||
-      outlets.length >= limit ||
-      visits.length >= limit ||
-      products.length >= limit;
+      const allDates = [...beats, ...routes, ...outlets, ...visits, ...products]
+        .map((item) => item.updatedAt)
+        .sort();
+      const nextCursor = allDates.length > 0 ? allDates[allDates.length - 1] : validCursor.toISOString();
+      const hasMore =
+        beats.length >= boundedLimit ||
+        routes.length >= boundedLimit ||
+        outlets.length >= boundedLimit ||
+        visits.length >= boundedLimit ||
+        products.length >= boundedLimit;
 
-    return {
-      beats,
-      routes,
-      outlets,
-      visits,
-      products,
-      nextCursor,
-      hasMore,
-    };
+      return {
+        beats,
+        routes,
+        outlets,
+        visits,
+        products,
+        nextCursor,
+        hasMore,
+      };
+    }, { businessId: auth.membership?.businessId });
   }
 }

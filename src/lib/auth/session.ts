@@ -63,35 +63,43 @@ export async function validateSession(
   await connectToDatabase();
   const tokenHash = hashSessionToken(rawToken);
 
+  const now = new Date();
   const session = await Session.findOne({
     tokenHash,
     isRevoked: false,
-    expiresAt: { $gt: new Date() },
-  });
+    expiresAt: { $gt: now },
+  })
+    .select("_id userId lastActivityAt")
+    .lean();
 
   if (!session) {
     return null;
   }
 
-  // Update last activity periodically
-  await Session.findByIdAndUpdate(session._id, {
-    lastActivityAt: new Date(),
-  });
-
-  // Resolve user
-  const user = await User.findById(session.userId);
-  if (!user || user.status !== "ACTIVE") {
-    return null;
+  // Throttle lastActivityAt writes (at most once per 60s) and run non-blocking
+  const lastActivityMs = session.lastActivityAt
+    ? new Date(session.lastActivityAt).getTime()
+    : 0;
+  if (now.getTime() - lastActivityMs > 60_000) {
+    void Session.updateOne(
+      { _id: session._id },
+      { $set: { lastActivityAt: now } }
+    ).catch(() => {});
   }
 
-  // Resolve active membership
-  const membership = await Membership.findOne({
-    userId: user._id,
-    status: "ACTIVE",
-    isActive: true,
-  });
+  // Resolve user and active membership in parallel with lean projections
+  const [user, membership] = await Promise.all([
+    User.findById(session.userId).select("_id name email status").lean(),
+    Membership.findOne({
+      userId: session.userId,
+      status: "ACTIVE",
+      isActive: true,
+    })
+      .select("_id role businessId dealershipId allowedDealershipIds permissions")
+      .lean(),
+  ]);
 
-  if (!membership) {
+  if (!user || user.status !== "ACTIVE" || !membership) {
     return null;
   }
 

@@ -216,7 +216,12 @@ export class OrderService {
 
     const [total, docs] = await Promise.all([
       Order.countDocuments(filter),
-      Order.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+      Order.find(filter)
+        .select("-erpResponseMetadata")
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .lean(),
     ]);
 
     return {

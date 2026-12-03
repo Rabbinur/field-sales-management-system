@@ -3,6 +3,7 @@ import { connectDB } from "@/lib/db";
 import { IntegrationOutbox, IntegrationOutboxDocument } from "@/models/integration-outbox";
 import { OutboxEventState, OutboxSummaryDTO } from "@/types/erp/config";
 import { ERPIntegrationError } from "@/types/erp/errors";
+import { measureAsync } from "@/lib/observability/perf-metrics";
 
 export interface EnqueueOutboxParams {
   idempotencyKey: string;
@@ -49,44 +50,46 @@ export class OutboxService {
    * Atomically claims eligible pending/failed events using lease locking
    */
   public static async claimEvents(params: ClaimEventsParams): Promise<IntegrationOutboxDocument[]> {
-    await connectDB();
-    const batchSize = Math.min(50, Math.max(1, params.batchSize || 10));
-    const leaseMs = params.leaseMs || 30000;
-    const now = new Date();
-    const leaseExpiration = new Date(now.getTime() + leaseMs);
+    return measureAsync("outbox.claimEvents", async () => {
+      await connectDB();
+      const batchSize = Math.min(50, Math.max(1, params.batchSize || 10));
+      const leaseMs = params.leaseMs || 30000;
+      const now = new Date();
+      const leaseExpiration = new Date(now.getTime() + leaseMs);
 
-    const query: Record<string, unknown> = {
-      status: { $in: ["PENDING", "FAILED"] },
-      nextRetryAt: { $lte: now },
-      $or: [
-        { leasedUntil: null },
-        { leasedUntil: { $lte: now } },
-      ],
-    };
+      const query: Record<string, unknown> = {
+        status: { $in: ["PENDING", "FAILED"] },
+        nextRetryAt: { $lte: now },
+        $or: [
+          { leasedUntil: null },
+          { leasedUntil: { $lte: now } },
+        ],
+      };
 
-    if (params.businessId) query.businessId = params.businessId;
-    if (params.dealershipId) query.dealershipId = params.dealershipId;
+      if (params.businessId) query.businessId = params.businessId;
+      if (params.dealershipId) query.dealershipId = params.dealershipId;
 
-    const claimed: IntegrationOutboxDocument[] = [];
+      const claimed: IntegrationOutboxDocument[] = [];
 
-    for (let i = 0; i < batchSize; i++) {
-      const doc = await IntegrationOutbox.findOneAndUpdate(
-        query,
-        {
-          $set: {
-            status: "PROCESSING",
-            leasedUntil: leaseExpiration,
-            leaseWorkerId: params.workerId,
+      for (let i = 0; i < batchSize; i++) {
+        const doc = await IntegrationOutbox.findOneAndUpdate(
+          query,
+          {
+            $set: {
+              status: "PROCESSING",
+              leasedUntil: leaseExpiration,
+              leaseWorkerId: params.workerId,
+            },
           },
-        },
-        { new: true }
-      );
+          { new: true, sort: { nextRetryAt: 1, createdAt: 1 } }
+        );
 
-      if (!doc) break;
-      claimed.push(doc);
-    }
+        if (!doc) break;
+        claimed.push(doc);
+      }
 
-    return claimed;
+      return claimed;
+    }, { businessId: params.businessId });
   }
 
   /**

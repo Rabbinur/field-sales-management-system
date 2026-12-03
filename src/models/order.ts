@@ -142,6 +142,7 @@ OrderSchema.index({ businessId: 1, idempotencyKey: 1 }, { unique: true });
 OrderSchema.index({ businessId: 1, dealershipId: 1, createdAt: -1 });
 OrderSchema.index({ businessId: 1, salesRepId: 1, createdAt: -1 });
 OrderSchema.index({ businessId: 1, status: 1, createdAt: -1 });
+OrderSchema.index({ businessId: 1, updatedAt: 1 });
 
 export const Order: Model<OrderDocument> =
   mongoose.models.Order || mongoose.model<OrderDocument>("Order", OrderSchema);

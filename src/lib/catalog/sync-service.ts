@@ -6,6 +6,7 @@ import { ERPService } from "@/lib/erp/erp-service";
 import { ERPIntegrationError } from "@/types/erp/errors";
 import { ERPRequestContext } from "@/types/erp/contracts";
 import { CatalogSyncStatusDTO } from "@/types/catalog/product";
+import { tenantCache } from "@/lib/cache/tenant-cache";
 
 export interface SyncCatalogParams {
   businessId: string;
@@ -119,6 +120,10 @@ export class CatalogSyncService {
       syncDoc.durationMs = Date.now() - startTime;
       await syncDoc.save();
 
+      tenantCache.invalidateTenant("catalog:categories", params.businessId);
+      tenantCache.invalidateTenant("catalog:syncStatus", params.businessId);
+      tenantCache.invalidateTenant("catalog:initialized", params.businessId);
+
       return syncDoc;
     } catch (err: unknown) {
       // 5. Safe failure handling: do NOT delete existing catalog on sync failure
@@ -140,28 +145,30 @@ export class CatalogSyncService {
    * Retrieves latest sync status and metrics for tenant
    */
   public static async getSyncStatus(businessId: string): Promise<CatalogSyncStatusDTO> {
-    await connectDB();
+    return tenantCache.getOrSet("catalog:syncStatus", businessId, "latest", 30_000, async () => {
+      await connectDB();
 
-    const [latestSync, totalProducts, distinctCategories] = await Promise.all([
-      CatalogSync.findOne({ businessId }).sort({ startedAt: -1 }).lean(),
-      Product.countDocuments({ businessId }),
-      Product.distinct("category", { businessId }),
-    ]);
+      const [latestSync, totalProducts, distinctCategories] = await Promise.all([
+        CatalogSync.findOne({ businessId }).sort({ startedAt: -1 }).lean(),
+        Product.countDocuments({ businessId }),
+        Product.distinct("category", { businessId }),
+      ]);
 
-    const isMock = latestSync ? latestSync.providerType === "MOCK" : true;
+      const isMock = latestSync ? latestSync.providerType === "MOCK" : true;
 
-    return {
-      businessId,
-      lastSyncAt: latestSync?.completedAt ? new Date(latestSync.completedAt).toISOString() : null,
-      status: latestSync ? latestSync.status : "IDLE",
-      providerType: latestSync?.providerType || "MOCK",
-      productsFetched: latestSync?.productsFetched || totalProducts,
-      productsUpserted: latestSync?.productsUpserted || totalProducts,
-      errorsCount: latestSync?.errorsCount || 0,
-      lastError: latestSync?.errorMessage || null,
-      isMock,
-      totalProductsInCatalog: totalProducts,
-      totalCategoriesCount: distinctCategories.length,
-    };
+      return {
+        businessId,
+        lastSyncAt: latestSync?.completedAt ? new Date(latestSync.completedAt).toISOString() : null,
+        status: latestSync ? latestSync.status : "IDLE",
+        providerType: latestSync?.providerType || "MOCK",
+        productsFetched: latestSync?.productsFetched || totalProducts,
+        productsUpserted: latestSync?.productsUpserted || totalProducts,
+        errorsCount: latestSync?.errorsCount || 0,
+        lastError: latestSync?.errorMessage || null,
+        isMock,
+        totalProductsInCatalog: totalProducts,
+        totalCategoriesCount: distinctCategories.length,
+      };
+    });
   }
 }

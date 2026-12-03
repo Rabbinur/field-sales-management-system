@@ -10,6 +10,7 @@ import {
 } from "@/types/catalog/product";
 import { CatalogProductQueryInput } from "@/types/catalog/schemas";
 import { CatalogSyncService } from "./sync-service";
+import { tenantCache } from "@/lib/cache/tenant-cache";
 
 export interface ProductQueryOptions {
   checkStock?: boolean;
@@ -29,18 +30,24 @@ export class ProductService {
   ): Promise<CatalogListResponseDTO> {
     await connectDB();
 
-    // Check if catalog is empty; auto-sync on first access if so
-    const existingCount = await Product.countDocuments({ businessId });
-    if (existingCount === 0) {
-      try {
-        await CatalogSyncService.syncProducts({
-          businessId,
-          dealershipId: options?.dealershipId,
-          triggeredBy: options?.userId || "AUTO_INIT",
-        });
-      } catch (err) {
-        // Log auto-init sync error but do not fail the read query
-        console.warn(`[ProductService] Auto-init sync failed for ${businessId}:`, err);
+    // Check if catalog is initialized (cached per tenant for 60s to avoid countDocuments on every page load)
+    const isInitialized = tenantCache.get<boolean>("catalog:initialized", businessId, "ready");
+    if (!isInitialized) {
+      const existingCount = await Product.countDocuments({ businessId });
+      if (existingCount === 0) {
+        try {
+          await CatalogSyncService.syncProducts({
+            businessId,
+            dealershipId: options?.dealershipId,
+            triggeredBy: options?.userId || "AUTO_INIT",
+          });
+          tenantCache.set("catalog:initialized", businessId, "ready", true, 60_000);
+        } catch (err) {
+          // Log auto-init sync error but do not fail the read query
+          console.warn(`[ProductService] Auto-init sync failed for ${businessId}:`, err);
+        }
+      } else {
+        tenantCache.set("catalog:initialized", businessId, "ready", true, 60_000);
       }
     }
 
@@ -149,20 +156,22 @@ export class ProductService {
    * Retrieves category list with counts for tenant
    */
   public static async listCategories(businessId: string): Promise<CatalogCategoryDTO[]> {
-    await connectDB();
+    return tenantCache.getOrSet("catalog:categories", businessId, "all", 30_000, async () => {
+      await connectDB();
 
-    const results = await Product.aggregate<{ _id: string; count: number }>([
-      { $match: { businessId } },
-      { $group: { _id: "$category", count: { $sum: 1 } } },
-      { $sort: { _id: 1 } },
-    ]);
+      const results = await Product.aggregate<{ _id: string; count: number }>([
+        { $match: { businessId } },
+        { $group: { _id: "$category", count: { $sum: 1 } } },
+        { $sort: { _id: 1 } },
+      ]);
 
-    return results
-      .filter((r) => Boolean(r._id))
-      .map((r) => ({
-        name: r._id,
-        count: r.count,
-      }));
+      return results
+        .filter((r) => Boolean(r._id))
+        .map((r) => ({
+          name: r._id,
+          count: r.count,
+        }));
+    });
   }
 
   private static toDTO(
