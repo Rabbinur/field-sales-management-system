@@ -76,3 +76,35 @@ export const env = envSchema.parse({
 });
 
 export type Env = z.infer<typeof envSchema>;
+
+export const DEV_DEFAULT_SESSION_SECRET =
+  "dev-session-secret-field-sales-management-system-2026-secure-key";
+
+/**
+ * Validates that runtime production environments do not rely on insecure defaults.
+ */
+export function validateProductionEnv(
+  sourceEnv: Record<string, string | undefined> = process.env
+): { valid: boolean; issues: string[] } {
+  const issues: string[] = [];
+  if (sourceEnv.NODE_ENV !== "production") {
+    return { valid: true, issues };
+  }
+
+  const sessionSecret = sourceEnv.SESSION_SECRET || "";
+  if (sessionSecret.length < 32 || sessionSecret === DEV_DEFAULT_SESSION_SECRET) {
+    issues.push("SESSION_SECRET must be a unique >=32-character secret in production.");
+  }
+
+  const mongoUri = sourceEnv.MONGODB_URI || sourceEnv.MONGODB_URL || "";
+  if (!mongoUri || mongoUri.includes("localhost") || mongoUri.includes("127.0.0.1")) {
+    issues.push("MONGODB_URI/MONGODB_URL must point to a managed production database.");
+  }
+
+  const erpKey = sourceEnv.ERP_ENCRYPTION_KEY || "";
+  if (!erpKey || erpKey.length < 32) {
+    issues.push("ERP_ENCRYPTION_KEY must be configured with >=32 characters in production.");
+  }
+
+  return { valid: issues.length === 0, issues };
+}

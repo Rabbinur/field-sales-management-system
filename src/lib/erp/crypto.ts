@@ -11,8 +11,19 @@ const ALGORITHM = "aes-256-gcm";
 const IV_LENGTH_BYTES = 12; // Standard 96-bit IV for GCM
 const CURRENT_VERSION = 1;
 
+const DEV_DEFAULT_KEY = "default-dev-erp-encryption-secret-key-32";
+
 function getEncryptionKey(): Buffer {
-  const envKey = process.env.ERP_ENCRYPTION_KEY || process.env.AUTH_SECRET || "default-dev-erp-encryption-secret-key-32";
+  const envKey = process.env.ERP_ENCRYPTION_KEY || process.env.AUTH_SECRET || DEV_DEFAULT_KEY;
+  if (
+    process.env.NODE_ENV === "production" &&
+    process.env.NEXT_PHASE !== "phase-production-build" &&
+    envKey === DEV_DEFAULT_KEY
+  ) {
+    throw new Error(
+      "ERP_ENCRYPTION_KEY must be explicitly configured in production."
+    );
+  }
   if (envKey.length === 64 && /^[0-9a-fA-F]+$/.test(envKey)) {
     return Buffer.from(envKey, "hex");
   }

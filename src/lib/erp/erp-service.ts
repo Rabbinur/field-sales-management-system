@@ -9,6 +9,8 @@ import { circuitBreakerRegistry } from "./circuit-breaker";
 import { encryptCredentials } from "./crypto";
 import { IdempotencyService } from "./idempotency-service";
 import { OutboxService } from "./outbox-service";
+import { validateExternalHttpUrl } from "@/lib/security/url-validator";
+import { ERPIntegrationError } from "@/types/erp/errors";
 
 export interface ServiceAuthContext {
   businessId: string;
@@ -64,7 +66,18 @@ export class ERPService {
     }
 
     if (input.providerType) doc.providerType = input.providerType;
-    if (input.baseUrl !== undefined) doc.baseUrl = input.baseUrl;
+    if (input.baseUrl !== undefined) {
+      const urlCheck = validateExternalHttpUrl(input.baseUrl, { allowInternalMock: true });
+      if (!urlCheck.valid) {
+        throw new ERPIntegrationError({
+          message: `Invalid ERP baseUrl: ${urlCheck.reason}`,
+          category: "VALIDATION_ERROR",
+          statusCode: 400,
+          isTransient: false,
+        });
+      }
+      doc.baseUrl = input.baseUrl;
+    }
     if (input.syncIntervalMinutes !== undefined) doc.syncIntervalMinutes = input.syncIntervalMinutes;
     if (input.syncProductsEnabled !== undefined) doc.syncProductsEnabled = input.syncProductsEnabled;
     if (input.syncCustomersEnabled !== undefined) doc.syncCustomersEnabled = input.syncCustomersEnabled;

@@ -19,14 +19,16 @@ interface RateLimitRecord {
  *    implementation must be transitioned to a shared distributed store (such as Redis or a MongoDB
  *    rate_limits collection with TTL index).
  */
-class InMemoryRateLimiter {
+export class InMemoryRateLimiter {
   private store: Map<string, RateLimitRecord> = new Map();
   private maxAttempts: number;
   private windowMs: number;
+  private maxEntries: number;
 
-  constructor(maxAttempts = 5, windowMs = 15 * 60 * 1000) {
+  constructor(maxAttempts = 5, windowMs = 15 * 60 * 1000, maxEntries = 10_000) {
     this.maxAttempts = maxAttempts;
     this.windowMs = windowMs;
+    this.maxEntries = maxEntries;
   }
 
   /**
@@ -41,6 +43,15 @@ class InMemoryRateLimiter {
     const record = this.store.get(key);
 
     if (!record || now > record.resetAt) {
+      if (!record && this.store.size >= this.maxEntries) {
+        this.cleanup();
+        if (this.store.size >= this.maxEntries) {
+          const oldestKey = this.store.keys().next().value;
+          if (oldestKey !== undefined) {
+            this.store.delete(oldestKey);
+          }
+        }
+      }
       // First attempt or expired window
       this.store.set(key, { count: 1, resetAt: now + this.windowMs });
       return {
@@ -87,5 +98,7 @@ class InMemoryRateLimiter {
   }
 }
 
-// Global singleton for login rate limiting (5 attempts per 15 minutes)
+// Global singletons for login & API rate limiting
 export const loginRateLimiter = new InMemoryRateLimiter(5, 15 * 60 * 1000);
+export const apiMutationRateLimiter = new InMemoryRateLimiter(60, 60 * 1000);
+export const apiReadRateLimiter = new InMemoryRateLimiter(240, 60 * 1000);
