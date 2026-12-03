@@ -4,6 +4,31 @@ import { requireRole } from "@/lib/auth/authorization";
 import { ERPService } from "@/lib/erp/erp-service";
 import { erpOrderSubmissionSchema } from "@/types/erp/schemas";
 import { validateMutatingRequest, toServiceAuth, handleERPError } from "@/lib/erp/api-helpers";
+import { MotherERPWorkflows } from "@/lib/erp/mother-erp-workflows";
+
+export async function GET(req: NextRequest) {
+  try {
+    const auth = await getAuthContext();
+    if (!auth) {
+      return NextResponse.json(
+        { success: false, error: "Authentication required", code: "UNAUTHORIZED" },
+        { status: 401 }
+      );
+    }
+    requireRole(auth, ["MOTHER_COMPANY_ADMIN", "DEALERSHIP_ADMIN", "SALES_REPRESENTATIVE"]);
+
+    const sp = req.nextUrl.searchParams;
+    const data = await MotherERPWorkflows.listOrders(auth, {
+      dealershipId: sp.get("dealershipId") || undefined,
+      status: sp.get("status") || undefined,
+      page: sp.has("page") ? Number(sp.get("page")) : undefined,
+      limit: sp.has("limit") ? Number(sp.get("limit")) : undefined,
+    });
+    return NextResponse.json({ success: true, data });
+  } catch (error) {
+    return handleERPError(error);
+  }
+}
 
 export async function POST(req: NextRequest) {
   try {

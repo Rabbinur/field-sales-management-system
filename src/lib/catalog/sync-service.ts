@@ -45,7 +45,7 @@ export class CatalogSyncService {
       businessId: params.businessId,
       syncId,
       status: "IN_PROGRESS",
-      providerType: "MOCK",
+      providerType: "MOTHER_ERP",
       productsFetched: 0,
       productsUpserted: 0,
       errorsCount: 0,
@@ -154,13 +154,13 @@ export class CatalogSyncService {
         Product.distinct("category", { businessId }),
       ]);
 
-      const isMock = latestSync ? latestSync.providerType === "MOCK" : true;
+      const isMock = latestSync ? latestSync.providerType === "MOCK" : false;
 
       return {
         businessId,
         lastSyncAt: latestSync?.completedAt ? new Date(latestSync.completedAt).toISOString() : null,
         status: latestSync ? latestSync.status : "IDLE",
-        providerType: latestSync?.providerType || "MOCK",
+        providerType: latestSync?.providerType || "MOTHER_ERP",
         productsFetched: latestSync?.productsFetched || totalProducts,
         productsUpserted: latestSync?.productsUpserted || totalProducts,
         errorsCount: latestSync?.errorsCount || 0,

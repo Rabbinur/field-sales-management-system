@@ -41,7 +41,7 @@ const ERPConfigSchema = new Schema<ERPConfigDocument>(
     providerType: {
       type: String,
       enum: ["MOCK", "MOTHER_ERP"],
-      default: "MOCK",
+      default: "MOTHER_ERP",
       required: true,
     },
     baseUrl: {
@@ -75,7 +75,7 @@ const ERPConfigSchema = new Schema<ERPConfigDocument>(
     },
     isMock: {
       type: Boolean,
-      default: true,
+      default: false,
     },
     lastSyncAt: {
       type: Date,

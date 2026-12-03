@@ -3,7 +3,7 @@ import { ERPIntegrationView } from "@/features/erp-integration/components/erp-in
 
 export const metadata: Metadata = {
   title: "ERP Integration — FieldSales Pro",
-  description: "Enterprise Resource Planning gateway integration, mock provider, circuit breaker and outbox management.",
+  description: "Enterprise Resource Planning gateway integration, Mother ERP connection, circuit breaker and outbox management.",
 };
 
 export default function ERPIntegrationPage() {

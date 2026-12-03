@@ -4,9 +4,9 @@ import { ERPConfig, ERPConfigDocument } from "@/models/erp-config";
 import { ERPProvider, ERPRequestContext, ERPProduct, ERPProductQuery, ERPCursorResult, ERPCustomer, ERPCustomerQuery, ERPCustomerValidationResult, ERPPriceRequest, ERPPriceResult, ERPStockRequest, ERPStockResult, ERPOrderSubmission, ERPOrderSubmissionResult, ERPHealthResult } from "@/types/erp/contracts";
 import { ERPConfigDTO } from "@/types/erp/config";
 import { UpdateERPConfigInput } from "@/types/erp/schemas";
-import { MockERPProvider } from "./providers/mock-erp-provider";
+import { MotherERPProvider } from "./providers/mother-erp-provider";
 import { circuitBreakerRegistry } from "./circuit-breaker";
-import { encryptCredentials } from "./crypto";
+import { decryptCredentials, encryptCredentials } from "./crypto";
 import { IdempotencyService } from "./idempotency-service";
 import { OutboxService } from "./outbox-service";
 import { validateExternalHttpUrl } from "@/lib/security/url-validator";
@@ -33,15 +33,15 @@ export class ERPService {
       doc = await ERPConfig.create({
         businessId,
         dealershipId: dealershipId || "DEFAULT",
-        providerType: "MOCK",
-        baseUrl: "https://mock-erp.internal/api/v1",
+        providerType: "MOTHER_ERP",
+        baseUrl: process.env.MOTHER_ERP_URL || "https://erp.example.com",
         syncIntervalMinutes: 60,
         syncProductsEnabled: true,
         syncCustomersEnabled: true,
         syncPricesEnabled: true,
         syncStockEnabled: true,
         realtimeOrdersEnabled: true,
-        isMock: true,
+        isMock: false,
       });
     }
 
@@ -99,14 +99,54 @@ export class ERPService {
   }
 
   /**
-   * Instantiates the appropriate ERP Provider
+   * Instantiates the authoritative Mother ERP Provider (never falls back to mock runtime).
    */
   public static async getProvider(businessId: string, dealershipId?: string): Promise<ERPProvider> {
-    const config = await this.getConfig(businessId, dealershipId);
-    if (config.providerType === "MOCK" || config.isMock) {
-      return new MockERPProvider();
+    await connectDB();
+    const query: Record<string, unknown> = { businessId };
+    if (dealershipId) query.dealershipId = dealershipId;
+
+    const doc = await ERPConfig.findOne(query).lean();
+    if (doc?.providerType === "MOCK" || doc?.isMock) {
+      throw new ERPIntegrationError({
+        message: "Mock ERP provider is disabled in runtime. Configure MOTHER_ERP credentials.",
+        category: "CONFIGURATION_ERROR",
+        statusCode: 503,
+        isTransient: false,
+      });
     }
-    return new MockERPProvider(); // Default to deterministic mock provider in Phase 5
+
+    let apiKey = process.env.MOTHER_ERP_API_KEY?.trim() || "";
+    let secretKey = process.env.MOTHER_ERP_API_SECRET?.trim() || "";
+
+    if (doc?.encryptedCredentials) {
+      const decrypted = decryptCredentials<{ apiKey?: string; secretKey?: string }>(
+        doc.encryptedCredentials
+      );
+      apiKey = decrypted.apiKey?.trim() || apiKey;
+      secretKey = decrypted.secretKey?.trim() || secretKey;
+    }
+
+    const baseUrl = (doc?.baseUrl || process.env.MOTHER_ERP_URL || "").trim();
+    if (!baseUrl || baseUrl.includes("mock-erp.internal")) {
+      throw new ERPIntegrationError({
+        message: "Mother ERP baseUrl is not configured.",
+        category: "CONFIGURATION_ERROR",
+        statusCode: 503,
+        isTransient: false,
+      });
+    }
+
+    if (!apiKey || !secretKey) {
+      throw new ERPIntegrationError({
+        message: "Mother ERP API key and secret are not configured.",
+        category: "CONFIGURATION_ERROR",
+        statusCode: 503,
+        isTransient: false,
+      });
+    }
+
+    return new MotherERPProvider({ baseUrl, apiKey, secretKey });
   }
 
   public static async checkHealth(auth: ServiceAuthContext): Promise<ERPHealthResult> {

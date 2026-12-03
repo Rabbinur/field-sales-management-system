@@ -48,6 +48,9 @@ export const baseApi = createApi({
     "NotificationCount",
     "NotificationPreference",
     "AuditLog",
+    "ERPCustomer",
+    "ERPOrder",
+    "ERPCollection",
   ],
   endpoints: () => ({}),
 });
