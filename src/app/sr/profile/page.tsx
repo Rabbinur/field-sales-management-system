@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useOfflineSync } from "@/features/offline/hooks/use-offline-sync";
 import { clearAllOfflineUserData } from "@/lib/offline/database/rxdb-client";
+import { clearOfflineSession } from "@/lib/offline/auth/offline-session";
 import { getStorageEstimate, type StorageEstimateInfo } from "@/lib/offline/storage/storage-guard";
 import { useAppDispatch } from "@/store/hooks";
 import { resetOfflineState } from "@/features/offline/store/offline-slice";
@@ -26,6 +27,7 @@ export default function SrProfilePage() {
     setIsLoggingOut(true);
     try {
       await clearAllOfflineUserData(user.id);
+      clearOfflineSession();
       dispatch(resetOfflineState());
       if (typeof navigator !== "undefined" && navigator.serviceWorker?.controller) {
         navigator.serviceWorker.controller.postMessage({ type: "CLEAR_CACHES" });

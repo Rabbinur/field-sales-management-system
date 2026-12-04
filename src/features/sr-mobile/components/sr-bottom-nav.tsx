@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, Store, ShoppingBag, MapPin, RefreshCw } from "lucide-react";
+import { Home, Store, ShoppingBag, Banknote, RefreshCw } from "lucide-react";
 import { useAppSelector } from "@/store/hooks";
 
 interface NavItem {
@@ -16,7 +16,7 @@ const navItems: NavItem[] = [
   { label: "Home", href: "/sr/home", icon: Home },
   { label: "Outlets", href: "/sr/outlets", icon: Store },
   { label: "Orders", href: "/sr/orders", icon: ShoppingBag },
-  { label: "Visits", href: "/sr/visits", icon: MapPin },
+  { label: "Collect", href: "/sr/collections", icon: Banknote },
   { label: "Sync", href: "/sr/sync", icon: RefreshCw },
 ];
 

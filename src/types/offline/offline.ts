@@ -25,7 +25,8 @@ export type MutationOperationType =
   | "UPDATE_OUTLET"
   | "CAPTURE_REGULAR_ORDER"
   | "CAPTURE_PRE_ORDER_DRAFT"
-  | "CAPTURE_CUSTOM_ORDER";
+  | "CAPTURE_CUSTOM_ORDER"
+  | "CAPTURE_CASH_COLLECTION";
 
 export type PushOutcomeCode =
   | "ACCEPTED"
@@ -273,6 +274,42 @@ export interface OfflineNotificationDoc {
   actionUrl: string;
   status: string;
   isRead: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type CashCollectionSyncStatus =
+  | "pending_sync"
+  | "syncing"
+  | "synced"
+  | "sync_failed"
+  | "conflict";
+
+export interface OfflineCashCollectionDoc {
+  clientCollectionUuid: string;
+  businessId: string;
+  dealershipId: string;
+  userId: string;
+  collectorName: string;
+  outletId: string;
+  outletName: string;
+  erpCustomerId: string;
+  orderId: string;
+  amount: number;
+  paymentMethod: "cash";
+  collectedAt: string;
+  deviceId: string;
+  localReceiptNumber: string;
+  transactionReference: string;
+  notes: string;
+  idempotencyKey: string;
+  localStatus: "CAPTURED_OFFLINE" | "SUBMITTED" | "VERIFIED" | "REJECTED";
+  syncStatus: CashCollectionSyncStatus;
+  serverCollectionId: string;
+  officialReceiptNumber: string;
+  erpVerificationStatus: "PENDING_SYNC" | "PENDING_VERIFICATION" | "VERIFIED" | "REJECTED";
+  lastError: string;
+  attemptCount: number;
   createdAt: string;
   updatedAt: string;
 }

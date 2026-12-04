@@ -9,6 +9,7 @@ import type {
   OfflineTargetDoc,
   OfflineVisitDoc,
   OfflineNotificationDoc,
+  OfflineCashCollectionDoc,
 } from "@/types/offline";
 
 export interface PullSyncPayload {
@@ -20,6 +21,7 @@ export interface PullSyncPayload {
   products?: OfflineProductDoc[];
   targets?: OfflineTargetDoc[];
   notifications?: OfflineNotificationDoc[];
+  cashCollections?: OfflineCashCollectionDoc[];
   checkpointCursor?: string;
   nextCursor?: string;
   datasetVersion?: string;
@@ -91,6 +93,18 @@ export async function applyPullPayloadToRxDB(
   if (payload.notifications?.length) {
     await db.notifications.bulkUpsert(payload.notifications);
     count += payload.notifications.length;
+  }
+  if (payload.cashCollections?.length) {
+    // Preserve locally pending/syncing/failed collections so unsynced claims are never overwritten
+    const pendingCols = await db.cash_collections
+      .find({ selector: { syncStatus: { $in: ["pending_sync", "syncing", "sync_failed", "conflict"] } } })
+      .exec();
+    const protectedIds = new Set(pendingCols.map((c) => c.clientCollectionUuid));
+    const safeCols = payload.cashCollections.filter((c) => !protectedIds.has(c.clientCollectionUuid));
+    if (safeCols.length > 0) {
+      await db.cash_collections.bulkUpsert(safeCols);
+      count += safeCols.length;
+    }
   }
 
   const nowIso = new Date().toISOString();

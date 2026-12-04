@@ -3,6 +3,7 @@ import type {
   OfflineOrderDraftDoc,
   OfflineOutletDoc,
   OfflineVisitDoc,
+  OfflineCashCollectionDoc,
 } from "@/types/offline";
 import { enqueueMutation, generateUuid } from "../queue/mutation-queue";
 import { registerBackgroundSyncTag } from "../sync/sync-engine";
@@ -313,4 +314,211 @@ export async function captureOfflineOrder(
   });
   await registerBackgroundSyncTag();
   return draft;
+}
+
+function buildLocalCollectionReceiptNumber(uuid: string, nowIso: string): string {
+  const datePart = nowIso.slice(0, 10).replace(/-/g, "");
+  const shortId = uuid.replace(/-/g, "").slice(0, 6).toUpperCase();
+  return `LOC-COL-${datePart}-${shortId}`;
+}
+
+function resolveDeviceId(): string {
+  if (typeof window === "undefined") return "server-test";
+  try {
+    const key = "fsm_device_id_v1";
+    const existing = window.localStorage.getItem(key);
+    if (existing) return existing;
+    const created = `dev-${generateUuid().slice(0, 12)}`;
+    window.localStorage.setItem(key, created);
+    return created;
+  } catch {
+    return "web-pwa";
+  }
+}
+
+export async function captureOfflineCashCollection(
+  db: OfflineDatabase,
+  params: {
+    userId: string;
+    collectorName: string;
+    businessId: string;
+    dealershipId: string;
+    outletId: string;
+    erpCustomerId?: string;
+    orderId?: string;
+    amount: number;
+    paymentMethod?: "cash";
+    collectedAt?: string;
+    transactionReference?: string;
+    notes?: string;
+    allowDuplicateWithinWindow?: boolean;
+  }
+): Promise<OfflineCashCollectionDoc> {
+  if (!Number.isFinite(params.amount) || params.amount <= 0) {
+    throw new Error("Collection amount must be a positive number.");
+  }
+
+  const paymentMethod = params.paymentMethod || "cash";
+  if (paymentMethod !== "cash") {
+    throw new Error(`Unsupported payment method '${paymentMethod}'. Physical cash is required.`);
+  }
+
+  const outletDoc = await db.outlets.findOne(params.outletId).exec();
+  if (!outletDoc || outletDoc.isDeleted) {
+    throw new Error("Selected customer/outlet is not available in cached territory data.");
+  }
+
+  // Prevent accidental duplicate submission from rapid double-clicks within 10 seconds
+  if (!params.allowDuplicateWithinWindow) {
+    const tenSecondsAgoIso = new Date(Date.now() - 10_000).toISOString();
+    const recentDup = await db.cash_collections
+      .findOne({
+        selector: {
+          userId: params.userId,
+          outletId: params.outletId,
+          amount: params.amount,
+          syncStatus: { $in: ["pending_sync", "syncing"] },
+          createdAt: { $gte: tenSecondsAgoIso },
+        },
+      })
+      .exec();
+    if (recentDup) {
+      throw new Error(
+        `Duplicate collection prevented: ${params.amount.toFixed(2)} for ${outletDoc.name} was just saved (${recentDup.localReceiptNumber}).`
+      );
+    }
+  }
+
+  const now = new Date().toISOString();
+  const collectedAt = params.collectedAt || now;
+  const clientCollectionUuid = generateUuid();
+  const idempotencyKey = `col:${params.businessId}:${params.dealershipId || outletDoc.dealershipId}:${clientCollectionUuid}`;
+  const localReceiptNumber = buildLocalCollectionReceiptNumber(clientCollectionUuid, now);
+
+  const doc: OfflineCashCollectionDoc = {
+    clientCollectionUuid,
+    businessId: params.businessId,
+    dealershipId: params.dealershipId || outletDoc.dealershipId,
+    userId: params.userId,
+    collectorName: params.collectorName,
+    outletId: outletDoc.outletId,
+    outletName: outletDoc.name,
+    erpCustomerId: params.erpCustomerId?.trim() || "",
+    orderId: params.orderId?.trim() || "",
+    amount: Math.round(params.amount * 100) / 100,
+    paymentMethod: "cash",
+    collectedAt,
+    deviceId: resolveDeviceId(),
+    localReceiptNumber,
+    transactionReference: params.transactionReference?.trim() || "",
+    notes: params.notes?.trim() || "",
+    idempotencyKey,
+    localStatus: "CAPTURED_OFFLINE",
+    syncStatus: "pending_sync",
+    serverCollectionId: "",
+    officialReceiptNumber: "",
+    erpVerificationStatus: "PENDING_SYNC",
+    lastError: "",
+    attemptCount: 0,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  await db.cash_collections.insert(doc);
+  await enqueueMutation(db, {
+    entityType: "CASH_COLLECTION",
+    entityId: clientCollectionUuid,
+    businessId: doc.businessId,
+    dealershipId: doc.dealershipId,
+    userId: doc.userId,
+    operationType: "CAPTURE_CASH_COLLECTION",
+    idempotencyKey,
+    payload: {
+      clientCollectionUuid,
+      outletId: doc.outletId,
+      outletName: doc.outletName,
+      erpCustomerId: doc.erpCustomerId || undefined,
+      orderId: doc.orderId || undefined,
+      amount: doc.amount,
+      paymentMethod: doc.paymentMethod,
+      collectedAt: doc.collectedAt,
+      deviceId: doc.deviceId,
+      localReceiptNumber: doc.localReceiptNumber,
+      transactionReference: doc.transactionReference || undefined,
+      notes: doc.notes || undefined,
+    },
+  });
+
+  await registerBackgroundSyncTag();
+  return doc;
+}
+
+export async function resubmitRejectedCashCollection(
+  db: OfflineDatabase,
+  params: {
+    clientCollectionUuid: string;
+    userId: string;
+    amount: number;
+    transactionReference?: string;
+    notes?: string;
+    erpCustomerId?: string;
+    orderId?: string;
+  }
+): Promise<OfflineCashCollectionDoc> {
+  if (!Number.isFinite(params.amount) || params.amount <= 0) {
+    throw new Error("Collection amount must be positive.");
+  }
+  const existing = await db.cash_collections.findOne(params.clientCollectionUuid).exec();
+  if (!existing || existing.userId !== params.userId) {
+    throw new Error("Collection record not found for current SR.");
+  }
+  if (existing.syncStatus === "synced" && existing.localStatus !== "REJECTED") {
+    throw new Error("Already synchronized collections cannot be modified.");
+  }
+
+  const now = new Date().toISOString();
+  const newIdempotencyKey = `col:${existing.businessId}:${existing.dealershipId}:${generateUuid()}`;
+
+  await existing.incrementalPatch({
+    amount: Math.round(params.amount * 100) / 100,
+    transactionReference: params.transactionReference?.trim() ?? existing.transactionReference,
+    notes: params.notes?.trim() ?? existing.notes,
+    erpCustomerId: params.erpCustomerId?.trim() ?? existing.erpCustomerId,
+    orderId: params.orderId?.trim() ?? existing.orderId,
+    idempotencyKey: newIdempotencyKey,
+    localStatus: "CAPTURED_OFFLINE",
+    syncStatus: "pending_sync",
+    erpVerificationStatus: "PENDING_SYNC",
+    lastError: "",
+    updatedAt: now,
+  });
+
+  await enqueueMutation(db, {
+    entityType: "CASH_COLLECTION",
+    entityId: existing.clientCollectionUuid,
+    businessId: existing.businessId,
+    dealershipId: existing.dealershipId,
+    userId: existing.userId,
+    operationType: "CAPTURE_CASH_COLLECTION",
+    idempotencyKey: newIdempotencyKey,
+    payloadVersion: 2,
+    payload: {
+      clientCollectionUuid: existing.clientCollectionUuid,
+      outletId: existing.outletId,
+      outletName: existing.outletName,
+      erpCustomerId: params.erpCustomerId?.trim() || existing.erpCustomerId || undefined,
+      orderId: params.orderId?.trim() || existing.orderId || undefined,
+      amount: Math.round(params.amount * 100) / 100,
+      paymentMethod: "cash",
+      collectedAt: existing.collectedAt,
+      deviceId: existing.deviceId,
+      localReceiptNumber: existing.localReceiptNumber,
+      transactionReference: params.transactionReference?.trim() ?? existing.transactionReference,
+      notes: params.notes?.trim() ?? existing.notes,
+    },
+  });
+
+  await registerBackgroundSyncTag();
+  const updated = await db.cash_collections.findOne(params.clientCollectionUuid).exec();
+  return updated!.toJSON() as OfflineCashCollectionDoc;
 }

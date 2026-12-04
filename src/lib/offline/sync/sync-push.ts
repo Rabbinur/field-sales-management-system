@@ -78,6 +78,47 @@ async function updateLocalEntityOnAck(
       });
     }
   }
+
+  if (mut.entityType === "CASH_COLLECTION") {
+    const colDoc = await db.cash_collections.findOne(mut.entityId).exec();
+    if (colDoc) {
+      const serverCollectionId = String(outcome.serverAck?.collectionId || colDoc.serverCollectionId || "");
+      const officialReceiptNumber = String(
+        outcome.serverAck?.officialReceiptNumber || colDoc.officialReceiptNumber || ""
+      );
+      const isValidationReject =
+        outcome.outcome === "VALIDATION_FAILED" || outcome.outcome === "PERMANENT_ERROR";
+      await colDoc.incrementalPatch({
+        syncStatus: isSuccess
+          ? "synced"
+          : outcome.outcome === "CONFLICT"
+          ? "conflict"
+          : outcome.outcome === "RETRYABLE_ERROR"
+          ? "pending_sync"
+          : "sync_failed",
+        localStatus: isSuccess
+          ? outcome.serverAck?.erpVerificationStatus === "VERIFIED"
+            ? "VERIFIED"
+            : "SUBMITTED"
+          : isValidationReject
+          ? "REJECTED"
+          : colDoc.localStatus,
+        erpVerificationStatus: isSuccess
+          ? ((outcome.serverAck?.erpVerificationStatus as
+              | "PENDING_VERIFICATION"
+              | "VERIFIED"
+              | "REJECTED") || "PENDING_VERIFICATION")
+          : isValidationReject
+          ? "REJECTED"
+          : colDoc.erpVerificationStatus,
+        serverCollectionId,
+        officialReceiptNumber,
+        attemptCount: colDoc.attemptCount + 1,
+        lastError: isSuccess ? "" : outcome.message,
+        updatedAt: new Date().toISOString(),
+      });
+    }
+  }
 }
 
 export async function runPushSync(
@@ -93,6 +134,15 @@ export async function runPushSync(
   const token = generateUuid();
   const opIds = due.map((m) => m.operationId);
   await markMutationsProcessing(db, opIds, token);
+
+  for (const m of due) {
+    if (m.entityType === "CASH_COLLECTION") {
+      const colDoc = await db.cash_collections.findOne(m.entityId).exec();
+      if (colDoc) {
+        await colDoc.incrementalPatch({ syncStatus: "syncing", updatedAt: new Date().toISOString() });
+      }
+    }
+  }
 
   let responseData: { success: boolean; results?: PushOutcomeItem[]; error?: string };
   try {
@@ -117,8 +167,14 @@ export async function runPushSync(
     if (!res.ok) {
       const retryOutcome: PushOutcomeCode = res.status === 401 || res.status === 403 ? "UNAUTHORIZED" : "RETRYABLE_ERROR";
       for (const m of due) {
+        const errMsg = `Sync push HTTP ${res.status}`;
         await applyMutationOutcome(db, m.operationId, retryOutcome, {
-          errorMessage: `Sync push HTTP ${res.status}`,
+          errorMessage: errMsg,
+        });
+        await updateLocalEntityOnAck(db, m, {
+          operationId: m.operationId,
+          outcome: retryOutcome,
+          message: errMsg,
         });
       }
       return { processed: due.length, succeeded: 0, conflicts: 0, failed: due.length };
@@ -129,6 +185,11 @@ export async function runPushSync(
     const msg = err instanceof Error ? err.message : "Network error during sync push";
     for (const m of due) {
       await applyMutationOutcome(db, m.operationId, "RETRYABLE_ERROR", { errorMessage: msg });
+      await updateLocalEntityOnAck(db, m, {
+        operationId: m.operationId,
+        outcome: "RETRYABLE_ERROR",
+        message: msg,
+      });
     }
     return { processed: due.length, succeeded: 0, conflicts: 0, failed: due.length };
   }

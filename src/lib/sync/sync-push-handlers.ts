@@ -1,4 +1,4 @@
-import { Outlet } from "@/models";
+import { CashCollection, Dealership, Outlet } from "@/models";
 import { VisitCreationService } from "@/lib/field-operations/visit-creation";
 import { VisitExecutionService } from "@/lib/field-operations/visit-execution";
 import { OutletService } from "@/lib/field-operations/outlet-service";
@@ -6,6 +6,8 @@ import { OrderService } from "@/lib/orders/order-service";
 import { OrderValidationService } from "@/lib/orders/validation-service";
 import { PreOrderService } from "@/lib/pre-orders/pre-order-service";
 import { CustomOrderService } from "@/lib/custom-orders/custom-order-service";
+import { MotherERPWorkflows } from "@/lib/erp/mother-erp-workflows";
+import { ERPIntegrationError } from "@/types/erp/errors";
 import { resolveTenantScope } from "@/lib/auth/tenant";
 import type { AuthContext } from "@/types/auth";
 import type { ConflictType, PushOperationInput, PushOutcomeCode } from "@/types/offline";
@@ -164,7 +166,11 @@ export async function executeSyncOperation(
       operationId: op.operationId,
       outcome: result.isIdempotentReplay ? "ALREADY_PROCESSED" : "ACCEPTED",
       message: "Regular order synchronized with authoritative server validation.",
-      serverAck: { orderNumber: result.order.orderNumber, orderId: result.order.id },
+      serverAck: {
+        orderNumber: result.order.orderNumber,
+        orderId: result.order.id,
+        erpOrderId: result.order.erpOrderId || "",
+      },
     };
   }
 
@@ -186,11 +192,179 @@ export async function executeSyncOperation(
     };
   }
 
+  if (op.operationType === "CAPTURE_CASH_COLLECTION") {
+    const amount = Number(p.amount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return {
+        operationId: op.operationId,
+        outcome: "VALIDATION_FAILED",
+        message: "Collection amount must be a positive number.",
+      };
+    }
+
+    const paymentMethod = String(p.paymentMethod || "cash");
+    if (paymentMethod !== "cash") {
+      return {
+        operationId: op.operationId,
+        outcome: "VALIDATION_FAILED",
+        message: `Unsupported payment method '${paymentMethod}'. Physical cash is required.`,
+      };
+    }
+
+    const outletId = String(p.outletId || "");
+    const outlet = await Outlet.findOne({
+      outletId,
+      businessId: scope.businessId,
+      dealershipId: scope.dealershipFilter,
+    }).lean();
+
+    if (!outlet || outlet.status !== "ACTIVE") {
+      return {
+        operationId: op.operationId,
+        outcome: "CONFLICT",
+        conflictType: "ENTITY_DELETED_OR_INACTIVE",
+        message: "Customer/outlet is inactive or not in your assigned territory.",
+      };
+    }
+
+    const existingCol = await CashCollection.findOne({
+      businessId: scope.businessId,
+      idempotencyKey: op.idempotencyKey,
+    }).lean();
+
+    if (existingCol) {
+      return {
+        operationId: op.operationId,
+        outcome: "ALREADY_PROCESSED",
+        message: "Cash collection already processed by server.",
+        serverAck: {
+          collectionId: existingCol.collectionId,
+          officialReceiptNumber: existingCol.officialReceiptNumber,
+          erpVerificationStatus: existingCol.status,
+          erpSyncStatus: existingCol.erpSyncStatus,
+        },
+      };
+    }
+
+    let erpCustomerId = typeof p.erpCustomerId === "string" ? p.erpCustomerId.trim() : "";
+    const orderId = typeof p.orderId === "string" ? p.orderId.trim() : "";
+    if (!erpCustomerId && !orderId) {
+      const dealership = await Dealership.findOne({
+        businessId: scope.businessId,
+        dealershipId: outlet.dealershipId,
+      })
+        .select("erpDealershipCode")
+        .lean();
+      if (dealership?.erpDealershipCode) {
+        erpCustomerId = String(dealership.erpDealershipCode).trim();
+      }
+    }
+    const transactionReference =
+      typeof p.transactionReference === "string" ? p.transactionReference.trim() : undefined;
+    const notes = typeof p.notes === "string" ? p.notes.trim() : undefined;
+    const localReceiptNumber = String(p.localReceiptNumber || `LOC-${op.entityId.slice(0, 8).toUpperCase()}`);
+    const fsmsCollectionId = `COL-${Date.now().toString(36).toUpperCase()}-${op.entityId.slice(0, 6).toUpperCase()}`;
+
+    let serverCollectionId = "";
+    let officialReceiptNumber = fsmsCollectionId;
+    let erpSyncStatus: "SUBMITTED_TO_ERP" | "PENDING_ERP_LINK" | "REJECTED" = "PENDING_ERP_LINK";
+
+    if (erpCustomerId || orderId) {
+      try {
+        const erpResult = await MotherERPWorkflows.recordCollection(auth, {
+          customerId: erpCustomerId || undefined,
+          orderId: orderId || undefined,
+          dealershipId: outlet.dealershipId,
+          amount,
+          paymentMethod: "cash",
+          transactionReference,
+          notes,
+          idempotencyKey: op.idempotencyKey,
+        });
+        serverCollectionId = String(erpResult.collectionId || "");
+        officialReceiptNumber = String(
+          erpResult.collectionNumber || erpResult.collectionId || fsmsCollectionId
+        );
+        erpSyncStatus = "SUBMITTED_TO_ERP";
+      } catch (err) {
+        if (err instanceof ERPIntegrationError) {
+          if (err.isTransient) {
+            return {
+              operationId: op.operationId,
+              outcome: "RETRYABLE_ERROR",
+              message: err.message,
+            };
+          }
+          if (err.category !== "PROVIDER_UNAVAILABLE") {
+            return {
+              operationId: op.operationId,
+              outcome: "VALIDATION_FAILED",
+              message: err.message,
+            };
+          }
+        } else {
+          return {
+            operationId: op.operationId,
+            outcome: "RETRYABLE_ERROR",
+            message: err instanceof Error ? err.message : "Transient ERP error during collection sync.",
+          };
+        }
+      }
+    }
+
+    const created = await CashCollection.create({
+      collectionId: fsmsCollectionId,
+      clientCollectionUuid: String(p.clientCollectionUuid || op.entityId),
+      idempotencyKey: op.idempotencyKey,
+      businessId: scope.businessId,
+      dealershipId: outlet.dealershipId,
+      srId: auth.user.id,
+      srName: auth.user.name,
+      outletId: outlet.outletId,
+      outletName: outlet.name,
+      erpCustomerId: erpCustomerId || undefined,
+      orderId: orderId || undefined,
+      amount: Math.round(amount * 100) / 100,
+      paymentMethod: "cash",
+      collectedAt: typeof p.collectedAt === "string" ? new Date(p.collectedAt) : new Date(),
+      deviceId: typeof p.deviceId === "string" ? p.deviceId : undefined,
+      localReceiptNumber,
+      officialReceiptNumber,
+      serverCollectionId: serverCollectionId || undefined,
+      transactionReference,
+      notes,
+      status: "PENDING_VERIFICATION",
+      erpSyncStatus,
+    });
+
+    return {
+      operationId: op.operationId,
+      outcome: "ACCEPTED",
+      message:
+        erpSyncStatus === "SUBMITTED_TO_ERP"
+          ? "Cash collection submitted to ERP and pending verification."
+          : "Cash collection recorded in FSMS and pending verification.",
+      serverAck: {
+        collectionId: created.collectionId,
+        officialReceiptNumber: created.officialReceiptNumber,
+        erpVerificationStatus: created.status,
+        erpSyncStatus: created.erpSyncStatus,
+      },
+    };
+  }
+
+  const customTitle = String(p.title || "Offline Custom Request").trim();
+  const customDescription = String(p.description || "Captured offline by SR").trim();
+  const customSpecifications =
+    typeof p.specifications === "string" && p.specifications.trim()
+      ? p.specifications.trim()
+      : customDescription || customTitle;
+
   const customResult = await CustomOrderService.createCustomOrder(auth, {
     dealershipId,
-    title: String(p.title || "Offline Custom Request"),
-    description: String(p.description || "Captured offline by SR"),
-    specifications: typeof p.specifications === "string" ? p.specifications : "",
+    title: customTitle,
+    description: customDescription,
+    specifications: customSpecifications,
     requestedQuantity: Number(p.requestedQuantity ?? 1),
     unit: String(p.unit || "PCS"),
     estimatedUnitPrice: typeof p.estimatedUnitPrice === "number" ? p.estimatedUnitPrice : undefined,

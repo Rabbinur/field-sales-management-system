@@ -20,6 +20,8 @@ import {
   updateOfflineCounts,
 } from "../store/offline-slice";
 import { OfflineSyncContext, type OfflineUserContext } from "../hooks/use-offline-sync";
+import { saveOfflineSession, validateOfflineSession } from "@/lib/offline/auth/offline-session";
+import { postPrecacheSrRoutes } from "./pwa-registrar";
 
 interface OfflineProviderProps {
   currentUser: OfflineUserContext;
@@ -32,6 +34,7 @@ export function OfflineProvider({ currentUser, children }: OfflineProviderProps)
   const [businessId, setBusinessId] = React.useState<string>(currentUser.businessId || "default");
   const [isReady, setIsReady] = React.useState(false);
   const [initError, setInitError] = React.useState<string | null>(null);
+  const [sessionBlockedReason, setSessionBlockedReason] = React.useState<string | null>(null);
 
   const refreshCounts = React.useCallback(
     async (targetDb?: OfflineDatabase | null) => {
@@ -75,6 +78,38 @@ export function OfflineProvider({ currentUser, children }: OfflineProviderProps)
 
     (async () => {
       try {
+        const isBrowserOffline = typeof navigator !== "undefined" && !navigator.onLine;
+        const resolvedExpectedBiz = currentUser.businessId || "default";
+        let serverSessionConfirmed = false;
+        if (!isBrowserOffline) {
+          try {
+            const meRes = await fetch("/api/auth/me", { credentials: "include", cache: "no-store" });
+            serverSessionConfirmed = meRes.ok;
+          } catch {
+            serverSessionConfirmed = false;
+          }
+        }
+
+        if (!serverSessionConfirmed) {
+          const check = validateOfflineSession(currentUser.id, resolvedExpectedBiz);
+          if (!check.valid) {
+            if (!mounted) return;
+            setSessionBlockedReason(check.message);
+            dispatch(setConnectivityStatus("OFFLINE"));
+            return;
+          }
+        } else {
+          saveOfflineSession({
+            id: currentUser.id,
+            businessId: resolvedExpectedBiz,
+            dealershipId: currentUser.dealershipId,
+            role: currentUser.role,
+            name: currentUser.name,
+            email: currentUser.email,
+          });
+          postPrecacheSrRoutes();
+        }
+
         const database = await initOfflineDatabase(currentUser.id);
         if (!mounted) return;
         setDb(database);
@@ -118,10 +153,23 @@ export function OfflineProvider({ currentUser, children }: OfflineProviderProps)
     const unsubConn = subscribeConnectivityEvents(
       () => {
         dispatch(setConnectivityStatus("ONLINE"));
+        saveOfflineSession({
+          id: currentUser.id,
+          businessId,
+          dealershipId: currentUser.dealershipId,
+          role: currentUser.role,
+          name: currentUser.name,
+          email: currentUser.email,
+        });
+        postPrecacheSrRoutes();
         runSync(db, businessId);
       },
       () => {
         dispatch(setConnectivityStatus("OFFLINE"));
+        const check = validateOfflineSession(currentUser.id, businessId);
+        if (!check.valid) {
+          setSessionBlockedReason(check.message);
+        }
       }
     );
 
@@ -154,6 +202,26 @@ export function OfflineProvider({ currentUser, children }: OfflineProviderProps)
     }),
     [db, currentUser, businessId, isReady, initError, runSync, refreshCounts]
   );
+
+  if (sessionBlockedReason) {
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-6">
+        <div className="w-full max-w-sm bg-slate-900 border border-rose-500/30 rounded-2xl p-6 text-center space-y-4 shadow-xl">
+          <h2 className="text-lg font-bold text-white">Online Authentication Required</h2>
+          <p className="text-xs text-slate-300 leading-relaxed">{sessionBlockedReason}</p>
+          <button
+            type="button"
+            onClick={() => {
+              window.location.href = "/login";
+            }}
+            className="w-full h-11 rounded-xl bg-blue-600 hover:bg-blue-700 text-xs font-semibold text-white"
+          >
+            Sign In Online
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return <OfflineSyncContext.Provider value={value}>{children}</OfflineSyncContext.Provider>;
 }

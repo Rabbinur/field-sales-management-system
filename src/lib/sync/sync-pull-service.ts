@@ -1,5 +1,5 @@
 import { connectToDatabase } from "@/lib/db/mongodb";
-import { Beat, Dealership, Notification, Outlet, Product, Route, SalesTarget, Visit } from "@/models";
+import { Beat, CashCollection, Dealership, Notification, Outlet, Product, Route, SalesTarget, Visit } from "@/models";
 import { resolveTenantScope } from "@/lib/auth/tenant";
 import { TargetAchievementService } from "@/lib/targets/target-achievement-service";
 import { measureAsync } from "@/lib/observability/perf-metrics";
@@ -13,6 +13,7 @@ import type {
   OfflineRouteDoc,
   OfflineTargetDoc,
   OfflineVisitDoc,
+  OfflineCashCollectionDoc,
 } from "@/types/offline";
 
 function mapBeat(b: Record<string, unknown>, businessId: string): OfflineBeatDoc {
@@ -122,6 +123,42 @@ function mapProduct(p: Record<string, unknown>, businessId: string): OfflineProd
   };
 }
 
+function mapCashCollection(c: Record<string, unknown>, businessId: string): OfflineCashCollectionDoc {
+  const status = String(c.status || "PENDING_VERIFICATION") as
+    | "PENDING_VERIFICATION"
+    | "VERIFIED"
+    | "REJECTED";
+  return {
+    clientCollectionUuid: String(c.clientCollectionUuid || c.collectionId || ""),
+    businessId,
+    dealershipId: String(c.dealershipId || ""),
+    userId: String(c.srId || ""),
+    collectorName: String(c.srName || ""),
+    outletId: String(c.outletId || ""),
+    outletName: String(c.outletName || ""),
+    erpCustomerId: String(c.erpCustomerId || ""),
+    orderId: String(c.orderId || ""),
+    amount: Number(c.amount ?? 0),
+    paymentMethod: "cash",
+    collectedAt: c.collectedAt ? new Date(c.collectedAt as string | Date).toISOString() : new Date().toISOString(),
+    deviceId: String(c.deviceId || ""),
+    localReceiptNumber: String(c.localReceiptNumber || ""),
+    transactionReference: String(c.transactionReference || ""),
+    notes: String(c.notes || ""),
+    idempotencyKey: String(c.idempotencyKey || ""),
+    localStatus:
+      status === "VERIFIED" ? "VERIFIED" : status === "REJECTED" ? "REJECTED" : "SUBMITTED",
+    syncStatus: "synced",
+    serverCollectionId: String(c.serverCollectionId || c.collectionId || ""),
+    officialReceiptNumber: String(c.officialReceiptNumber || c.collectionId || ""),
+    erpVerificationStatus: status,
+    lastError: String(c.rejectionReason || ""),
+    attemptCount: 1,
+    createdAt: c.createdAt ? new Date(c.createdAt as string | Date).toISOString() : new Date().toISOString(),
+    updatedAt: c.updatedAt ? new Date(c.updatedAt as string | Date).toISOString() : new Date().toISOString(),
+  };
+}
+
 export class SyncPullService {
   private static buildSrFilter(auth: AuthContext, srField: string): Record<string, unknown> {
     const scope = resolveTenantScope(auth);
@@ -158,7 +195,7 @@ export class SyncPullService {
       updatedAt: nowIso,
     };
 
-    const [beatsRaw, routesRaw, outletsRaw, visitsRaw, productsRaw, targetsRaw, notifsRaw] = await Promise.all([
+    const [beatsRaw, routesRaw, outletsRaw, visitsRaw, productsRaw, targetsRaw, notifsRaw, collectionsRaw] = await Promise.all([
       Beat.find({ ...this.buildSrFilter(auth, "assignedSrId"), status: "ACTIVE" }).limit(100).lean(),
       Route.find({ ...this.buildSrFilter(auth, "assignedSrId"), status: "ACTIVE" }).limit(100).lean(),
       Outlet.find({ ...this.buildSrFilter(auth, "assignedSrId"), status: "ACTIVE" }).limit(200).lean(),
@@ -173,6 +210,10 @@ export class SyncPullService {
       Notification.find({ businessId: scope.businessId, recipientUserId: auth.user.id, status: { $in: ["UNREAD", "READ"] } })
         .sort({ createdAt: -1 })
         .limit(30)
+        .lean(),
+      CashCollection.find({ ...this.buildSrFilter(auth, "srId") })
+        .sort({ createdAt: -1 })
+        .limit(100)
         .lean(),
     ]);
 
@@ -233,6 +274,7 @@ export class SyncPullService {
       products: productsRaw.map((p) => mapProduct(p as unknown as Record<string, unknown>, scope.businessId)),
       targets,
       notifications,
+      cashCollections: collectionsRaw.map((c) => mapCashCollection(c as unknown as Record<string, unknown>, scope.businessId)),
       checkpointCursor: nowIso,
       datasetVersion: "v1",
     };
@@ -247,12 +289,13 @@ export class SyncPullService {
       const validCursor = Number.isNaN(cursorDate.getTime()) ? new Date(0) : cursorDate;
       const updatedFilter = { updatedAt: { $gt: validCursor } };
 
-      const [beatsRaw, routesRaw, outletsRaw, visitsRaw, productsRaw] = await Promise.all([
+      const [beatsRaw, routesRaw, outletsRaw, visitsRaw, productsRaw, collectionsRaw] = await Promise.all([
         Beat.find({ ...this.buildSrFilter(auth, "assignedSrId"), ...updatedFilter }).sort({ updatedAt: 1 }).limit(boundedLimit).lean(),
         Route.find({ ...this.buildSrFilter(auth, "assignedSrId"), ...updatedFilter }).sort({ updatedAt: 1 }).limit(boundedLimit).lean(),
         Outlet.find({ ...this.buildSrFilter(auth, "assignedSrId"), ...updatedFilter }).sort({ updatedAt: 1 }).limit(boundedLimit).lean(),
         Visit.find({ ...this.buildSrFilter(auth, "srId"), ...updatedFilter }).sort({ updatedAt: 1 }).limit(boundedLimit).lean(),
         Product.find({ businessId: scope.businessId, ...updatedFilter }).select("-metadata").sort({ updatedAt: 1 }).limit(boundedLimit).lean(),
+        CashCollection.find({ ...this.buildSrFilter(auth, "srId"), ...updatedFilter }).sort({ updatedAt: 1 }).limit(boundedLimit).lean(),
       ]);
 
       const beats = beatsRaw.map((b) => mapBeat(b as unknown as Record<string, unknown>, scope.businessId));
@@ -260,8 +303,9 @@ export class SyncPullService {
       const outlets = outletsRaw.map((o) => mapOutlet(o as unknown as Record<string, unknown>, scope.businessId));
       const visits = visitsRaw.map((v) => mapVisit(v as unknown as Record<string, unknown>, scope.businessId));
       const products = productsRaw.map((p) => mapProduct(p as unknown as Record<string, unknown>, scope.businessId));
+      const cashCollections = collectionsRaw.map((c) => mapCashCollection(c as unknown as Record<string, unknown>, scope.businessId));
 
-      const allDates = [...beats, ...routes, ...outlets, ...visits, ...products]
+      const allDates = [...beats, ...routes, ...outlets, ...visits, ...products, ...cashCollections]
         .map((item) => item.updatedAt)
         .sort();
       const nextCursor = allDates.length > 0 ? allDates[allDates.length - 1] : validCursor.toISOString();
@@ -270,7 +314,8 @@ export class SyncPullService {
         routes.length >= boundedLimit ||
         outlets.length >= boundedLimit ||
         visits.length >= boundedLimit ||
-        products.length >= boundedLimit;
+        products.length >= boundedLimit ||
+        cashCollections.length >= boundedLimit;
 
       return {
         beats,
@@ -278,6 +323,7 @@ export class SyncPullService {
         outlets,
         visits,
         products,
+        cashCollections,
         nextCursor,
         hasMore,
       };

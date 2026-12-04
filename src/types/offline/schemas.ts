@@ -8,6 +8,7 @@ export const mutationOperationTypeSchema = z.enum([
   "CAPTURE_REGULAR_ORDER",
   "CAPTURE_PRE_ORDER_DRAFT",
   "CAPTURE_CUSTOM_ORDER",
+  "CAPTURE_CASH_COLLECTION",
 ]);
 
 export const pushOperationSchema = z.object({

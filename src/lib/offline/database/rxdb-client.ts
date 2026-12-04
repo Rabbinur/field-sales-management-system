@@ -16,6 +16,7 @@ import type {
   OfflineConflictDoc,
   OfflineTargetDoc,
   OfflineNotificationDoc,
+  OfflineCashCollectionDoc,
 } from "@/types/offline";
 import {
   srContextSchema,
@@ -32,6 +33,7 @@ import {
   conflictSchema,
   targetSchema,
   notificationSchema,
+  cashCollectionSchema,
 } from "../collections/order-schemas";
 import { outletMigrationStrategies, visitMigrationStrategies } from "./migrations";
 import { classifyStorageError, OfflineStorageError } from "../storage/storage-guard";
@@ -49,6 +51,7 @@ export interface OfflineCollections {
   conflicts: RxCollection<OfflineConflictDoc>;
   targets: RxCollection<OfflineTargetDoc>;
   notifications: RxCollection<OfflineNotificationDoc>;
+  cash_collections: RxCollection<OfflineCashCollectionDoc>;
 }
 
 export type OfflineDatabase = RxDatabase<OfflineCollections>;
@@ -117,6 +120,7 @@ async function createAndRegisterCollections(
     conflicts: { schema: conflictSchema },
     targets: { schema: targetSchema },
     notifications: { schema: notificationSchema },
+    cash_collections: { schema: cashCollectionSchema },
   });
 
   return db;

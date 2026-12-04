@@ -9,7 +9,7 @@ import { useOfflineSync } from "@/features/offline/hooks/use-offline-sync";
 import { useAppSelector } from "@/store/hooks";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { MapPin, CheckCircle2, Loader2, RefreshCw, Sparkles, Navigation, ShoppingBag } from "lucide-react";
+import { MapPin, CheckCircle2, Loader2, RefreshCw, Sparkles, Navigation, ShoppingBag, Banknote } from "lucide-react";
 import { SrCheckInDialog } from "@/features/sr-mobile/components/sr-check-in-dialog";
 import { SrCheckOutDialog } from "@/features/sr-mobile/components/sr-check-out-dialog";
 import { SrActiveVisitBanner } from "@/features/sr-mobile/components/sr-active-visit-banner";
@@ -129,10 +129,22 @@ export default function SrHomePage() {
           </div>
         </Link>
         <Link
-          href="/sr/routes"
+          href="/sr/collections"
           className="bg-slate-900 border border-slate-800 hover:border-emerald-500/40 rounded-xl p-3 flex items-center gap-2.5 transition-colors"
         >
           <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-400">
+            <Banknote className="w-4 h-4" />
+          </div>
+          <div>
+            <div className="text-xs font-bold text-white">Cash Collection</div>
+            <div className="text-[10px] text-slate-400">Offline receipt</div>
+          </div>
+        </Link>
+        <Link
+          href="/sr/routes"
+          className="bg-slate-900 border border-slate-800 hover:border-emerald-500/40 rounded-xl p-3 flex items-center gap-2.5 transition-colors col-span-2"
+        >
+          <div className="p-2 rounded-lg bg-slate-800 text-slate-300">
             <Navigation className="w-4 h-4" />
           </div>
           <div>

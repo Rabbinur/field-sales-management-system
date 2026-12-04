@@ -22,3 +22,4 @@ export * from "./sales-target";
 export * from "./notification";
 export * from "./notification-preference";
 export * from "./audit-log";
+export * from "./cash-collection";
