@@ -18,6 +18,7 @@ export default function SrOrdersPage() {
   const [products, setProducts] = React.useState<OfflineProductDoc[]>([]);
   const [drafts, setDrafts] = React.useState<OfflineOrderDraftDoc[]>([]);
   const [selectedOutletId, setSelectedOutletId] = React.useState("");
+  const [productSearch, setProductSearch] = React.useState("");
   const [quantities, setQuantities] = React.useState<Record<string, number>>({});
   const [customTitle, setCustomTitle] = React.useState("");
   const [customSpec, setCustomSpec] = React.useState("");
@@ -196,8 +197,22 @@ export default function SrOrdersPage() {
             />
           </div>
         ) : (
-          <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
-            {products.map((p) => {
+          <div className="space-y-2">
+            <Input
+              placeholder="Search product by name or SKU..."
+              value={productSearch}
+              onChange={(e) => setProductSearch(e.target.value)}
+              data-testid="sr-order-product-search"
+              className="h-9 bg-slate-950 border-slate-800 text-xs"
+            />
+            <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+            {products
+              .filter((p) => {
+                const q = productSearch.trim().toLowerCase();
+                if (!q) return true;
+                return p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q);
+              })
+              .map((p) => {
               const qty = quantities[p.sku] || 0;
               return (
                 <div
@@ -236,6 +251,7 @@ export default function SrOrdersPage() {
                 </div>
               );
             })}
+            </div>
           </div>
         )}
 

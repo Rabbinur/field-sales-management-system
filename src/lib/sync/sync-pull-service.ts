@@ -203,7 +203,7 @@ export class SyncPullService {
         .sort({ plannedDate: -1 })
         .limit(200)
         .lean(),
-      Product.find({ businessId: scope.businessId, status: "ACTIVE" }).select("-metadata").limit(200).lean(),
+      Product.find({ businessId: scope.businessId, isActive: { $ne: false }, status: { $ne: "INACTIVE" } }).select("-metadata").limit(200).lean(),
       SalesTarget.find({ ...this.buildSrFilter(auth, "srId"), targetLevel: "SALES_REPRESENTATIVE", status: { $in: ["ACTIVE", "PAUSED"] } })
         .limit(50)
         .lean(),
