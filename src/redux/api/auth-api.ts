@@ -41,6 +41,13 @@ export const authApi = baseApi.injectEndpoints({
         url: "/auth/logout",
         method: "POST",
       }),
+      async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
+        try {
+          await queryFulfilled;
+        } finally {
+          dispatch(baseApi.util.resetApiState());
+        }
+      },
       invalidatesTags: ["Auth"],
     }),
     getMe: builder.query<{ success: boolean; user?: AuthUserDTO }, void>({
