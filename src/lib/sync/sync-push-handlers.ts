@@ -9,6 +9,7 @@ import { CustomOrderService } from "@/lib/custom-orders/custom-order-service";
 import { MotherERPWorkflows } from "@/lib/erp/mother-erp-workflows";
 import { ERPIntegrationError } from "@/types/erp/errors";
 import { resolveTenantScope } from "@/lib/auth/tenant";
+import { requireDealershipAccess } from "@/lib/auth/authorization";
 import type { AuthContext } from "@/types/auth";
 import type { ConflictType, PushOperationInput, PushOutcomeCode } from "@/types/offline";
 
@@ -28,8 +29,13 @@ export async function executeSyncOperation(
 ): Promise<PushHandlerOutcome> {
   const scope = resolveTenantScope(auth);
   const allowedDealershipIds = auth.membership.allowedDealershipIds || [];
-  const dealershipId = auth.membership.dealershipId || allowedDealershipIds[0] || "";
   const p = op.payload;
+  const requestedDealershipId =
+    typeof p.dealershipId === "string" && p.dealershipId.trim() ? p.dealershipId.trim() : "";
+  if (requestedDealershipId) {
+    requireDealershipAccess(auth, requestedDealershipId);
+  }
+  const dealershipId = requestedDealershipId || auth.membership.dealershipId || allowedDealershipIds[0] || "";
 
   if (op.operationType === "CREATE_VISIT") {
     const created = await VisitCreationService.createVisit(auth, {

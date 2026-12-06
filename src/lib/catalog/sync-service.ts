@@ -85,6 +85,7 @@ export class CatalogSyncService {
               update: {
                 $set: {
                   businessId: params.businessId,
+                  ...(params.dealershipId ? { dealershipId: params.dealershipId } : {}),
                   erpProductId: prod.externalId,
                   sku: prod.sku.toUpperCase(),
                   name: prod.name,
