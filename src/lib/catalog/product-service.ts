@@ -54,6 +54,24 @@ export class ProductService {
     // Build filter using safe $and composition
     const andClauses: Record<string, unknown>[] = [{ businessId }];
 
+    if (options?.dealershipId && options.dealershipId !== "ALL") {
+      const scopedCount = await Product.countDocuments({
+        businessId,
+        dealershipId: options.dealershipId,
+      });
+      if (scopedCount > 0) {
+        andClauses.push({ dealershipId: options.dealershipId });
+      } else {
+        andClauses.push({
+          $or: [
+            { dealershipId: options.dealershipId },
+            { dealershipId: { $exists: false } },
+            { dealershipId: null },
+          ],
+        });
+      }
+    }
+
     if (query.category && query.category.toUpperCase() !== "ALL") {
       andClauses.push({ category: query.category });
     }

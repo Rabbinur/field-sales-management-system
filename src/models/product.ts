@@ -2,6 +2,7 @@ import mongoose, { Schema, Model } from "mongoose";
 
 export interface ProductDocument extends mongoose.Document {
   businessId: string;
+  dealershipId?: string;
   erpProductId: string;
   sku: string;
   name: string;
@@ -25,6 +26,11 @@ const ProductSchema = new Schema<ProductDocument>(
     businessId: {
       type: String,
       required: true,
+      index: true,
+      trim: true,
+    },
+    dealershipId: {
+      type: String,
       index: true,
       trim: true,
     },

@@ -102,6 +102,8 @@ export class OrderValidationService {
       const prod = productMap.get(item.sku);
       if (!prod) {
         errors.push(`Product SKU '${item.sku}' does not exist in the organization catalog.`);
+      } else if (prod.dealershipId && prod.dealershipId !== dealershipId) {
+        errors.push(`Product '${prod.name}' (${item.sku}) does not belong to dealership '${dealershipId}'.`);
       } else if (!prod.isActive) {
         errors.push(`Product '${prod.name}' (${item.sku}) is inactive and cannot be ordered.`);
       }
