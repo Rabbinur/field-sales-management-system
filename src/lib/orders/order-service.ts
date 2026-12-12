@@ -79,6 +79,7 @@ export class OrderService {
     }
 
     let orderDoc: OrderDocument | null = null;
+    let dispatched = false;
 
     try {
       const { validation, dealership, erpCustomerId } =
@@ -109,41 +110,65 @@ export class OrderService {
         });
       }
 
-      const now = new Date();
-      orderDoc = await Order.create({
-        orderNumber: generateOrderNumber(),
-        businessId,
-        dealershipId: dealership.dealershipId,
-        dealershipName: dealership.name,
-        dealershipCode: dealership.code,
-        erpCustomerId,
-        salesRepId: auth.user.id,
-        salesRepName: auth.user.name,
-        idempotencyKey,
-        source: input.source || "WEB_PORTAL",
-        items: validation.items,
-        totalQuantity: validation.totalQuantity,
-        subtotal: validation.subtotal,
-        totalDiscount: validation.totalDiscount,
-        grandTotal: validation.grandTotal,
-        currency: validation.currency,
-        status: "PENDING_ERP",
-        erpSyncStatus: "PENDING",
-        notes: input.notes,
-        isMock: true,
-        submittedAt: now,
-        timeline: [
-          {
-            status: "SUBMITTED",
-            erpSyncStatus: "PENDING",
-            message: "Order validated and queued for Mother Company ERP submission.",
-            timestamp: now.toISOString(),
-            actorId: auth.user.id,
-          },
-        ],
-      });
+      const existingOrder = await Order.findOne({ businessId, idempotencyKey });
+      if (existingOrder) {
+        if (
+          existingOrder.erpSyncStatus === "ACCEPTED" ||
+          existingOrder.erpSyncStatus === "HELD_FOR_CREDIT"
+        ) {
+          const existingDto = toOrderDTO(existingOrder);
+          await IdempotencyService.completeRequest(
+            idempotencyKey,
+            existingDto as unknown as Record<string, unknown>
+          );
+          return {
+            order: existingDto,
+            isIdempotentReplay: true,
+            httpStatus: 200,
+          };
+        }
+
+        existingOrder.erpCustomerId = erpCustomerId;
+        await existingOrder.save();
+        orderDoc = existingOrder;
+      } else {
+        const now = new Date();
+        orderDoc = await Order.create({
+          orderNumber: generateOrderNumber(),
+          businessId,
+          dealershipId: dealership.dealershipId,
+          dealershipName: dealership.name,
+          dealershipCode: dealership.code,
+          erpCustomerId,
+          salesRepId: auth.user.id,
+          salesRepName: auth.user.name,
+          idempotencyKey,
+          source: input.source || "WEB_PORTAL",
+          items: validation.items,
+          totalQuantity: validation.totalQuantity,
+          subtotal: validation.subtotal,
+          totalDiscount: validation.totalDiscount,
+          grandTotal: validation.grandTotal,
+          currency: validation.currency,
+          status: "PENDING_ERP",
+          erpSyncStatus: "PENDING",
+          notes: input.notes,
+          isMock: true,
+          submittedAt: now,
+          timeline: [
+            {
+              status: "SUBMITTED",
+              erpSyncStatus: "PENDING",
+              message: "Order validated and queued for Mother Company ERP submission.",
+              timestamp: now.toISOString(),
+              actorId: auth.user.id,
+            },
+          ],
+        });
+      }
 
       const updatedOrder = await dispatchOrderToERP(orderDoc, auth.user.id);
+      dispatched = true;
       void AuditService.recordSafely({
         businessId,
         dealershipId: updatedOrder.dealershipId,
@@ -170,9 +195,13 @@ export class OrderService {
         title: `Order ${updatedOrder.orderNumber}`,
         message: `Order ${updatedOrder.orderNumber} status: ${updatedOrder.status}.`,
       });
-      return { order: toOrderDTO(updatedOrder), isIdempotentReplay: false, httpStatus: 201 };
+      return {
+        order: toOrderDTO(updatedOrder),
+        isIdempotentReplay: Boolean(existingOrder),
+        httpStatus: existingOrder ? 200 : 201,
+      };
     } catch (err: unknown) {
-      if (!orderDoc) {
+      if (!dispatched) {
         await IdempotencyService.failRequest(
           idempotencyKey,
           err instanceof Error ? err.message : String(err)

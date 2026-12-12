@@ -112,6 +112,7 @@ describe("Phase 7: OrderService Submission, Idempotency & RBAC Suite", () => {
       timeline: [],
       save: vi.fn().mockResolvedValue(true),
     };
+    vi.spyOn(Order, "findOne").mockResolvedValue(null);
     vi.spyOn(Order, "create").mockResolvedValue(mockOrderDoc);
 
     const res = await OrderService.createAndSubmitOrder(srAuth, {
@@ -164,6 +165,7 @@ describe("Phase 7: OrderService Submission, Idempotency & RBAC Suite", () => {
       timeline: [],
       save: vi.fn().mockResolvedValue(true),
     };
+    vi.spyOn(Order, "findOne").mockResolvedValue(null);
     vi.spyOn(Order, "create").mockResolvedValue(mockOrderDoc);
 
     const res = await OrderService.createAndSubmitOrder(srAuth, {
@@ -200,6 +202,59 @@ describe("Phase 7: OrderService Submission, Idempotency & RBAC Suite", () => {
     expect(res.httpStatus).toBe(200);
     expect(res.order.orderNumber).toBe("ORD-CACHED");
     expect(createSpy).not.toHaveBeenCalled();
+  });
+
+  it("re-dispatches existing FAILED order on idempotent retry without creating duplicate", async () => {
+    mockValidValidation("6b163374778c7e2184321713");
+    vi.spyOn(IdempotencyService, "beginRequest").mockResolvedValue({ isCached: false });
+    vi.spyOn(IdempotencyService, "completeRequest").mockResolvedValue(undefined);
+    vi.spyOn(OutboxService, "enqueueEvent").mockResolvedValue({
+      eventId: "EVT-RETRY",
+      correlationId: "corr-retry",
+    } as any);
+    vi.spyOn(OutboxService, "markSucceeded").mockResolvedValue(null);
+    vi.spyOn(ERPService, "getProvider").mockResolvedValue(new MockERPProvider({ latencyMs: 0 }));
+
+    const existingFailedOrder: any = {
+      _id: "ord-failed-1",
+      orderNumber: "ORD-20261207-FAILED1",
+      businessId: "biz-1",
+      dealershipId: "dlr-1",
+      dealershipName: "Dhaka Hub",
+      dealershipCode: "DHK-01",
+      erpCustomerId: "DHK-01",
+      salesRepId: "usr-sr-1",
+      salesRepName: "Tanvir SR",
+      idempotencyKey: "field-sales:biz-1:dlr-1:uuid-retry-failed",
+      source: "WEB_PORTAL",
+      items: [{ sku: "SKU-OIL-5L", quantity: 2, unitPrice: 850, lineTotal: 1700 }],
+      totalQuantity: 2,
+      subtotal: 1700,
+      totalDiscount: 0,
+      grandTotal: 1700,
+      currency: "BDT",
+      status: "PENDING_ERP",
+      erpSyncStatus: "FAILED",
+      timeline: [],
+      save: vi.fn().mockResolvedValue(true),
+    };
+    vi.spyOn(Order, "findOne").mockResolvedValue(existingFailedOrder);
+    const createSpy = vi.spyOn(Order, "create");
+
+    const res = await OrderService.createAndSubmitOrder(srAuth, {
+      dealershipId: "dlr-1",
+      items: [{ sku: "SKU-OIL-5L", quantity: 2 }],
+      source: "WEB_PORTAL",
+      confirmPriceUpdate: false,
+      idempotencyKey: "field-sales:biz-1:dlr-1:uuid-retry-failed",
+    });
+
+    expect(createSpy).not.toHaveBeenCalled();
+    expect(res.httpStatus).toBe(200);
+    expect(res.isIdempotentReplay).toBe(true);
+    expect(existingFailedOrder.erpCustomerId).toBe("6b163374778c7e2184321713");
+    expect(res.order.status).toBe("ERP_ACCEPTED");
+    expect(OutboxService.markSucceeded).toHaveBeenCalled();
   });
 
   it("denies SOFTWARE_SUPER_ADMIN commercial order listing", async () => {

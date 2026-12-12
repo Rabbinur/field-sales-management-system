@@ -40,9 +40,13 @@ export class VisitCreationService {
     const cleanBusinessId = auth.membership.businessId;
     if (!cleanBusinessId) throw new ForbiddenError("Missing authoritative organization context.");
 
-    // 3. Verify outlet belongs to authoritative businessId and dealershipId
+    // 3. Verify outlet belongs to authoritative businessId and dealershipId (supports outletId or MongoDB _id)
+    const trimmedOutletId = input.outletId.trim();
     const outlet = await Outlet.findOne({
-      outletId: input.outletId.trim(),
+      $or: [
+        { outletId: trimmedOutletId },
+        ...(/^[a-fA-F0-9]{24}$/.test(trimmedOutletId) ? [{ _id: trimmedOutletId }] : []),
+      ],
       dealershipId: targetDealershipId,
       businessId: cleanBusinessId,
     }).lean();

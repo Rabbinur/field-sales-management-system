@@ -23,6 +23,7 @@ export class MotherERPHttpClient {
     const cleanBaseUrl = creds.baseUrl.replace(/\/+$/, "");
     const urlCheck = validateExternalHttpUrl(cleanBaseUrl, {
       allowInternalMock: false,
+      allowLocalStagingHttp: process.env.ALLOW_LOCAL_STAGING_ERP_HTTP === "true",
       isProduction: process.env.NODE_ENV === "production",
     });
 

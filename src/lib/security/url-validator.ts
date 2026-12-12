@@ -26,7 +26,7 @@ export interface UrlValidationResult {
  */
 export function validateExternalHttpUrl(
   rawUrl: string,
-  options?: { allowInternalMock?: boolean; isProduction?: boolean }
+  options?: { allowInternalMock?: boolean; allowLocalStagingHttp?: boolean; isProduction?: boolean }
 ): UrlValidationResult {
   if (!rawUrl || typeof rawUrl !== "string") {
     return { valid: false, reason: "URL must be a non-empty string." };
@@ -40,6 +40,7 @@ export function validateExternalHttpUrl(
   }
 
   const isProd = options?.isProduction ?? process.env.NODE_ENV === "production";
+  const host = parsed.hostname.toLowerCase();
 
   if (parsed.username || parsed.password) {
     return { valid: false, reason: "Embedded credentials in URL are not allowed." };
@@ -49,11 +50,18 @@ export function validateExternalHttpUrl(
     return { valid: false, reason: `Disallowed URL protocol: ${parsed.protocol}` };
   }
 
+  // Explicit server-side local staging exception: only localhost / 127.0.0.1 over HTTP
+  if (
+    options?.allowLocalStagingHttp &&
+    parsed.protocol === "http:" &&
+    (host === "localhost" || host === "127.0.0.1")
+  ) {
+    return { valid: true };
+  }
+
   if (isProd && parsed.protocol !== "https:") {
     return { valid: false, reason: "HTTPS is required for external URLs in production." };
   }
-
-  const host = parsed.hostname.toLowerCase();
 
   if (options?.allowInternalMock && host === "mock-erp.internal") {
     return { valid: true };
