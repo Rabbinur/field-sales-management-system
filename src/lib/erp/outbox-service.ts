@@ -29,21 +29,90 @@ export class OutboxService {
    */
   public static async enqueueEvent(params: EnqueueOutboxParams): Promise<IntegrationOutboxDocument> {
     await connectDB();
+    const existing = await IntegrationOutbox.findOne({
+      idempotencyKey: params.idempotencyKey,
+    });
+
+    if (existing) {
+      if (existing.businessId !== params.businessId) {
+        throw new ERPIntegrationError({
+          message: "Outbox idempotency key belongs to a different organization.",
+          category: "VALIDATION_ERROR",
+          statusCode: 403,
+          isTransient: false,
+        });
+      }
+
+      if (existing.status === "SUCCEEDED") {
+        return existing;
+      }
+
+      if (existing.status === "PROCESSING") {
+        throw new ERPIntegrationError({
+          message: "An outbox dispatch for this idempotency key is already in progress.",
+          category: "CONFLICT",
+          statusCode: 409,
+          isTransient: true,
+        });
+      }
+
+      const reset = await IntegrationOutbox.findOneAndUpdate(
+        {
+          _id: existing._id,
+          status: { $in: ["PENDING", "FAILED", "DEAD_LETTER"] },
+        },
+        {
+          $set: {
+            payload: params.payload,
+            status: "PENDING",
+            nextRetryAt: new Date(),
+            leasedUntil: null,
+            leaseWorkerId: null,
+            correlationId: params.correlationId || existing.correlationId || crypto.randomUUID(),
+          },
+        },
+        { new: true }
+      );
+
+      if (!reset) {
+        throw new ERPIntegrationError({
+          message: "Concurrent outbox retry is already in progress for this idempotency key.",
+          category: "CONFLICT",
+          statusCode: 409,
+          isTransient: true,
+        });
+      }
+      return reset;
+    }
+
     const eventId = `EVT-${crypto.randomUUID()}`;
 
-    return IntegrationOutbox.create({
-      eventId,
-      idempotencyKey: params.idempotencyKey,
-      businessId: params.businessId,
-      dealershipId: params.dealershipId,
-      eventType: params.eventType,
-      payload: params.payload,
-      status: "PENDING",
-      retryCount: 0,
-      maxRetries: params.maxRetries || 5,
-      nextRetryAt: new Date(),
-      correlationId: params.correlationId || crypto.randomUUID(),
-    });
+    try {
+      return await IntegrationOutbox.create({
+        eventId,
+        idempotencyKey: params.idempotencyKey,
+        businessId: params.businessId,
+        dealershipId: params.dealershipId,
+        eventType: params.eventType,
+        payload: params.payload,
+        status: "PENDING",
+        retryCount: 0,
+        maxRetries: params.maxRetries || 5,
+        nextRetryAt: new Date(),
+        correlationId: params.correlationId || crypto.randomUUID(),
+      });
+    } catch (err: unknown) {
+      const mongoErr = err as { code?: number };
+      if (mongoErr?.code === 11000) {
+        throw new ERPIntegrationError({
+          message: "Concurrent outbox enqueue detected for this idempotency key.",
+          category: "CONFLICT",
+          statusCode: 409,
+          isTransient: true,
+        });
+      }
+      throw err;
+    }
   }
 
   /**

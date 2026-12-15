@@ -115,6 +115,27 @@ describe("Phase 5: Idempotency & Durable Outbox Engine", () => {
         })
       ).rejects.toThrow(/already in progress/);
     });
+    it("rejects concurrent retry race on FAILED idempotency record with 409 Conflict", async () => {
+      const key = "field-sales:b1:d1:order-failed-race";
+      const payload = { items: [{ sku: "SKU-1", qty: 2 }] };
+
+      vi.spyOn(IdempotencyRecord, "findOne").mockResolvedValue({
+        _id: "idem-failed-1",
+        key,
+        requestHash: computeCanonicalPayloadHash(payload),
+        status: "FAILED",
+      } as any);
+      vi.spyOn(IdempotencyRecord, "findOneAndUpdate").mockResolvedValue(null);
+
+      await expect(
+        IdempotencyService.beginRequest({
+          key,
+          businessId: "b1",
+          dealershipId: "d1",
+          payload,
+        })
+      ).rejects.toThrow(/already in progress/);
+    });
   });
 
   describe("Outbox Service Lifecycle & Atomic Lease Locking", () => {
@@ -124,6 +145,7 @@ describe("Phase 5: Idempotency & Durable Outbox Engine", () => {
         status: "PENDING",
         retryCount: 0,
       };
+      vi.spyOn(IntegrationOutbox, "findOne").mockResolvedValue(null);
       vi.spyOn(IntegrationOutbox, "create").mockResolvedValue(mockCreated as any);
 
       const evt = await OutboxService.enqueueEvent({
@@ -136,6 +158,29 @@ describe("Phase 5: Idempotency & Durable Outbox Engine", () => {
 
       expect(evt.status).toBe("PENDING");
       expect(IntegrationOutbox.create).toHaveBeenCalled();
+    });
+
+    it("returns SUCCEEDED outbox event idempotently without creating duplicate", async () => {
+      const existingSucceeded = {
+        _id: "outbox-ok-1",
+        eventId: "EVT-OK-1",
+        idempotencyKey: "field-sales:b1:d1:ord-ok",
+        businessId: "b1",
+        status: "SUCCEEDED",
+      };
+      vi.spyOn(IntegrationOutbox, "findOne").mockResolvedValue(existingSucceeded as any);
+      const createSpy = vi.spyOn(IntegrationOutbox, "create");
+
+      const evt = await OutboxService.enqueueEvent({
+        idempotencyKey: "field-sales:b1:d1:ord-ok",
+        businessId: "b1",
+        dealershipId: "d1",
+        eventType: "ORDER_SUBMISSION",
+        payload: { test: true },
+      });
+
+      expect(evt.eventId).toBe("EVT-OK-1");
+      expect(createSpy).not.toHaveBeenCalled();
     });
 
     it("atomically claims pending events with lease expiration", async () => {

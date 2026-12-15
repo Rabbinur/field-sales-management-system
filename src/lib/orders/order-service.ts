@@ -4,6 +4,7 @@ import { connectDB } from "@/lib/db";
 import { AuthContext } from "@/types/auth";
 import { requireRole } from "@/lib/auth/authorization";
 import { Order, OrderDocument } from "@/models/order";
+import { Dealership } from "@/models/dealership";
 import { IdempotencyService } from "@/lib/erp/idempotency-service";
 import { ERPIntegrationError } from "@/types/erp/errors";
 import {
@@ -323,11 +324,34 @@ export class OrderService {
     });
 
     if (idemResult.isCached && idemResult.cachedResponse) {
-      return idemResult.cachedResponse;
+      const refreshed = await Order.findById(orderDoc._id);
+      return refreshed ? toOrderDTO(refreshed) : idemResult.cachedResponse;
     }
 
-    const updated = await dispatchOrderToERP(orderDoc, auth.user.id);
-    return toOrderDTO(updated);
+    try {
+      const dealership = (await Dealership.findOne({
+        dealershipId: orderDoc.dealershipId,
+        businessId: orderDoc.businessId,
+      }).lean()) as { erpDealershipCode?: string; code?: string; dealershipId: string } | null;
+
+      if (dealership) {
+        const resolvedErpCustomerId =
+          dealership.erpDealershipCode || dealership.code || dealership.dealershipId;
+        if (resolvedErpCustomerId && orderDoc.erpCustomerId !== resolvedErpCustomerId) {
+          orderDoc.erpCustomerId = resolvedErpCustomerId;
+          await orderDoc.save();
+        }
+      }
+
+      const updated = await dispatchOrderToERP(orderDoc, auth.user.id);
+      return toOrderDTO(updated);
+    } catch (err: unknown) {
+      await IdempotencyService.failRequest(
+        orderDoc.idempotencyKey,
+        err instanceof Error ? err.message : String(err)
+      );
+      throw err;
+    }
   }
 
   public static async getOrderSummary(auth: AuthContext): Promise<OrderSummaryDTO> {

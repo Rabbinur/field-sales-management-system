@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { OrderService } from "@/lib/orders/order-service";
 import { OrderValidationService } from "@/lib/orders/validation-service";
 import { Order } from "@/models/order";
+import { Dealership } from "@/models/dealership";
+import { IntegrationOutbox } from "@/models/integration-outbox";
 import { IdempotencyService } from "@/lib/erp/idempotency-service";
 import { OutboxService } from "@/lib/erp/outbox-service";
 import { ERPService } from "@/lib/erp/erp-service";
@@ -273,5 +275,69 @@ describe("Phase 7: OrderService Submission, Idempotency & RBAC Suite", () => {
     await expect(OrderService.retryOrderSubmission(srAuth, "ORD-FINAL")).rejects.toThrow(
       "already finalized"
     );
+  });
+
+  it("retries PENDING_ERP order, refreshes dealership erpCustomerId, and reuses DEAD_LETTER outbox without duplicates", async () => {
+    vi.spyOn(IdempotencyService, "beginRequest").mockResolvedValue({ isCached: false });
+    vi.spyOn(IdempotencyService, "completeRequest").mockResolvedValue(undefined);
+    vi.spyOn(OutboxService, "markSucceeded").mockResolvedValue(null);
+    vi.spyOn(ERPService, "getProvider").mockResolvedValue(new MockERPProvider({ latencyMs: 0 }));
+
+    vi.spyOn(Dealership, "findOne").mockReturnValue({
+      lean: vi.fn().mockResolvedValue({
+        dealershipId: "dlr-1",
+        code: "DHK-01",
+        erpDealershipCode: "6b163374778c7e2184321713",
+      }),
+    } as any);
+
+    const existingOrderDoc: any = {
+      _id: "ord-dlq-1",
+      orderNumber: "ORD-20261212-DLQ1",
+      businessId: "biz-1",
+      dealershipId: "dlr-1",
+      dealershipName: "Dhaka Hub",
+      dealershipCode: "DHK-01",
+      erpCustomerId: "DHK-01",
+      salesRepId: "usr-sr-1",
+      salesRepName: "Tanvir SR",
+      idempotencyKey: "field-sales:biz-1:dlr-1:uuid-dlq-retry",
+      source: "WEB_PORTAL",
+      items: [{ sku: "SKU-OIL-5L", quantity: 2, unitPrice: 850, lineTotal: 1700 }],
+      totalQuantity: 2,
+      subtotal: 1700,
+      totalDiscount: 0,
+      grandTotal: 1700,
+      currency: "BDT",
+      status: "PENDING_ERP",
+      erpSyncStatus: "FAILED",
+      timeline: [],
+      save: vi.fn().mockResolvedValue(true),
+    };
+    vi.spyOn(Order, "findOne").mockResolvedValue(existingOrderDoc);
+
+    const existingDeadLetterOutbox = {
+      _id: "outbox-dlq-1",
+      eventId: "EVT-DLQ-1",
+      idempotencyKey: "field-sales:biz-1:dlr-1:uuid-dlq-retry",
+      businessId: "biz-1",
+      dealershipId: "dlr-1",
+      status: "DEAD_LETTER",
+      correlationId: "corr-dlq-1",
+    };
+    vi.spyOn(IntegrationOutbox, "findOne").mockResolvedValue(existingDeadLetterOutbox as any);
+    const outboxResetSpy = vi.spyOn(IntegrationOutbox, "findOneAndUpdate").mockResolvedValue({
+      ...existingDeadLetterOutbox,
+      status: "PENDING",
+    } as any);
+    const outboxCreateSpy = vi.spyOn(IntegrationOutbox, "create");
+
+    const res = await OrderService.retryOrderSubmission(srAuth, "ORD-20261212-DLQ1");
+
+    expect(outboxCreateSpy).not.toHaveBeenCalled();
+    expect(outboxResetSpy).toHaveBeenCalled();
+    expect(existingOrderDoc.erpCustomerId).toBe("6b163374778c7e2184321713");
+    expect(res.status).toBe("ERP_ACCEPTED");
+    expect(OutboxService.markSucceeded).toHaveBeenCalledWith("EVT-DLQ-1", expect.any(Object));
   });
 });

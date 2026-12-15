@@ -118,7 +118,31 @@ export class IdempotencyService {
         });
       }
 
-      // If previous attempt FAILED, reset to IN_PROGRESS for retry
+      // If previous attempt FAILED, atomically reset to IN_PROGRESS for retry
+      if (typeof IdempotencyRecord.findOneAndUpdate === "function") {
+        const claimed = await IdempotencyRecord.findOneAndUpdate(
+          { _id: existing._id, status: "FAILED" },
+          {
+            $set: {
+              status: "IN_PROGRESS",
+              errorMessage: null,
+              expiresAt,
+              updatedAt: new Date(),
+            },
+          },
+          { new: true }
+        );
+        if (!claimed) {
+          throw new ERPIntegrationError({
+            message: "A concurrent request with this idempotency key is already in progress.",
+            category: "CONFLICT",
+            statusCode: 409,
+            isTransient: false,
+          });
+        }
+        return { isCached: false, record: claimed };
+      }
+
       existing.status = "IN_PROGRESS";
       existing.errorMessage = null;
       existing.expiresAt = expiresAt;
