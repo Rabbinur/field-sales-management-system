@@ -96,26 +96,29 @@ export default function LoginPage() {
   return (
     <div className="min-h-screen w-full flex flex-col justify-center items-center bg-slate-50 px-4 py-8 sm:px-6 lg:px-8">
       {/* Brand Header */}
-      <div className="sm:mx-auto sm:w-full sm:max-w-md text-center mb-6">
-        <div className="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-blue-600 text-white shadow-md mb-3">
-          <Building2 className="h-6 w-6" />
+      <div className="sm:mx-auto sm:w-full sm:max-w-md mb-6 flex items-center gap-3">
+        <div className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-slate-900 text-sky-400 border border-slate-800 shrink-0">
+          <Building2 className="h-5 w-5" strokeWidth={1.75} />
         </div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
-          Field Sales Management
-        </h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Independent Multi-Dealership Distribution Platform
-        </p>
+        <div>
+          <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+            <span>Field Sales Operations</span>
+          </div>
+          <h1 className="text-xl font-semibold tracking-tight text-slate-900">
+            Field Sales Management
+          </h1>
+        </div>
       </div>
 
       {/* Main Login Card */}
-      <Card className="w-full max-w-md shadow-lg border-slate-200 bg-white">
+      <Card className="w-full max-w-md shadow-xs border-slate-200 bg-white rounded-2xl">
         <CardHeader className="space-y-1 pb-4">
-          <CardTitle className="text-xl font-semibold text-slate-900">
-            Sign In to Operations
+          <CardTitle className="text-lg font-semibold text-slate-900">
+            Sign in to workspace
           </CardTitle>
           <CardDescription className="text-xs text-slate-500">
-            Enter your authorized corporate credentials to access the operational console.
+            Multi-dealership field sales and order capture console
           </CardDescription>
         </CardHeader>
 
@@ -198,15 +201,15 @@ export default function LoginPage() {
             <Button
               type="submit"
               disabled={isLoading}
-              className="w-full h-9 text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition-colors"
+              className="w-full h-11 text-sm font-medium bg-slate-900 hover:bg-slate-800 text-white rounded-xl transition-colors"
             >
               {isLoading ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Verifying Credentials...
+                  Signing in...
                 </>
               ) : (
-                "Authenticate & Open Shell"
+                "Sign in"
               )}
             </Button>
           </form>
@@ -214,9 +217,9 @@ export default function LoginPage() {
           {/* Development Quick-Select Section */}
           <div className="pt-4 border-t border-slate-100">
             <div className="flex items-center justify-between mb-2">
-              <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider flex items-center gap-1">
-                <ShieldCheck className="h-3.5 w-3.5 text-teal-600" />
-                Phase 2 Bootstrap Test Accounts
+              <span className="text-xs font-medium text-slate-600 flex items-center gap-1.5">
+                <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" strokeWidth={1.75} />
+                Test accounts
               </span>
             </div>
             <div className="grid grid-cols-1 gap-1.5">
@@ -225,20 +228,20 @@ export default function LoginPage() {
                   key={acc.email}
                   type="button"
                   onClick={() => handleSelectDemoAccount(acc.email, acc.password)}
-                  className="flex items-center justify-between p-2 rounded-md border border-slate-200 hover:border-blue-400 hover:bg-blue-50/50 transition-colors text-left group"
+                  className="flex items-center justify-between p-2.5 rounded-lg border border-slate-200 hover:border-slate-300 hover:bg-slate-50 transition-colors text-left group"
                 >
                   <div className="flex flex-col">
                     <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-semibold text-slate-800 group-hover:text-blue-700">
+                      <span className="text-xs font-medium text-slate-800">
                         {acc.roleLabel}
                       </span>
-                      <span className="text-[10px] text-slate-400">({acc.scopeDesc})</span>
+                      <span className="text-[11px] text-slate-400">({acc.scopeDesc})</span>
                     </div>
-                    <span className="text-[10px] text-slate-500 font-mono">
+                    <span className="text-[11px] text-slate-500 font-mono">
                       {acc.email}
                     </span>
                   </div>
-                  <ChevronRight className="h-3.5 w-3.5 text-slate-400 group-hover:text-blue-600 transition-transform group-hover:translate-x-0.5" />
+                  <ChevronRight className="h-4 w-4 text-slate-400 group-hover:text-slate-700 transition-colors" strokeWidth={1.75} />
                 </button>
               ))}
             </div>
@@ -247,8 +250,8 @@ export default function LoginPage() {
       </Card>
 
       {/* Security Footer Notice */}
-      <footer className="mt-6 text-center text-[11px] text-slate-500 max-w-sm">
-        Protected by corporate multi-tenant session isolation. Public registration is disabled.
+      <footer className="mt-6 text-center text-xs text-slate-500 max-w-sm">
+        Multi-tenant session isolation enabled
       </footer>
     </div>
   );

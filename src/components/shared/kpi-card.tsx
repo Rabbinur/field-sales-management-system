@@ -31,19 +31,19 @@ export function KPICard({ data }: KPICardProps) {
   const Icon = iconMap[data.iconName] || TrendingUp;
 
   return (
-    <Card className="relative overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+    <Card className="relative overflow-hidden transition-colors border-slate-200 shadow-xs">
       <CardContent className="p-4 sm:p-5">
         <div className="flex items-center justify-between mb-3">
-          <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+          <span className="text-xs font-medium text-muted-foreground">
             {data.title}
           </span>
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-50 text-primary">
-            <Icon className="h-4.5 w-4.5" />
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-100 text-slate-700">
+            <Icon className="h-4 w-4" strokeWidth={1.75} />
           </div>
         </div>
 
         <div className="space-y-1">
-          <div className="text-2xl font-bold tracking-tight text-slate-900">
+          <div className="text-2xl font-semibold tracking-tight text-slate-900 tabular-nums">
             {data.value}
           </div>
           <div className="flex items-center text-xs">

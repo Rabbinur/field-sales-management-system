@@ -130,7 +130,7 @@ export function OrderDetailDrawer({
 
             {/* Order Items Table */}
             <div>
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
+              <h3 className="text-xs font-medium text-slate-600 mb-2">
                 Order Items ({order.itemCount} items)
               </h3>
               {order.items.length > 0 ? (
@@ -195,7 +195,7 @@ export function OrderDetailDrawer({
             {/* Shipday-Inspired Vertical Order Timeline */}
             <div>
               <div className="flex items-center justify-between mb-3">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                <h3 className="text-xs font-medium text-slate-600">
                   Operational Milestone Timeline
                 </h3>
                 <span className="text-[10px] text-muted-foreground font-mono">

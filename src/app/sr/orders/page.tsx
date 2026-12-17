@@ -277,7 +277,7 @@ export default function SrOrdersPage() {
 
       {drafts.length > 0 && (
         <div className="space-y-2">
-          <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+          <h3 className="text-xs font-medium text-slate-500">
             Captured Orders ({drafts.length})
           </h3>
           {drafts.slice(0, 10).map((d) => (

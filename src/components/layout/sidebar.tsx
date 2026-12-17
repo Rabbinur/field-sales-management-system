@@ -54,7 +54,7 @@ export function Sidebar() {
   return (
     <aside
       className={cn(
-        "hidden md:flex flex-col border-r border-slate-800 bg-slate-900 text-slate-300 transition-all duration-300 z-30 shrink-0",
+        "hidden md:flex flex-col border-r border-slate-800 bg-slate-900 text-slate-300 transition-[width] duration-200 z-30 shrink-0",
         isCollapsed ? "w-18" : "w-64"
       )}
     >
@@ -62,14 +62,14 @@ export function Sidebar() {
       <div className="flex h-16 items-center justify-between border-b border-slate-800 px-4">
         {!isCollapsed && (
           <div className="flex items-center gap-2.5 overflow-hidden">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white font-bold shadow-md shadow-blue-500/20">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-800 border border-slate-700 text-sky-400 text-xs font-semibold">
               FS
             </div>
             <div className="flex flex-col truncate">
-              <span className="text-sm font-bold tracking-tight text-white truncate">
+              <span className="text-sm font-semibold tracking-tight text-white truncate">
                 FieldSales Pro
               </span>
-              <span className="text-[10px] font-medium text-slate-400 truncate">
+              <span className="text-[11px] font-normal text-slate-400 truncate">
                 Mother Company Ops
               </span>
             </div>
@@ -77,7 +77,7 @@ export function Sidebar() {
         )}
 
         {isCollapsed && (
-          <div className="mx-auto flex h-9 w-9 items-center justify-center rounded-lg bg-blue-600 text-white font-bold shadow-md">
+          <div className="mx-auto flex h-9 w-9 items-center justify-center rounded-lg bg-slate-800 border border-slate-700 text-sky-400 text-xs font-semibold">
             FS
           </div>
         )}
@@ -103,7 +103,7 @@ export function Sidebar() {
         {navigationSections.map((section, idx) => (
           <div key={idx} className="space-y-1">
             {!isCollapsed && section.title && (
-              <h4 className="px-3 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+              <h4 className="px-3 text-xs font-medium text-slate-400">
                 {section.title}
               </h4>
             )}
@@ -119,18 +119,18 @@ export function Sidebar() {
                   key={item.href}
                   href={item.href}
                   className={cn(
-                    "group flex items-center gap-3 rounded-lg px-3 py-2 text-xs font-medium transition-colors relative",
+                    "group flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors relative border",
                     isActive
-                      ? "bg-blue-600 text-white font-semibold shadow-sm shadow-blue-600/30"
-                      : "text-slate-300 hover:bg-slate-800 hover:text-white",
+                      ? "bg-slate-800 text-white border-slate-700"
+                      : "border-transparent text-slate-300 hover:bg-slate-800/70 hover:text-white",
                     isCollapsed && "justify-center px-2"
                   )}
                   title={isCollapsed ? item.title : undefined}
                 >
                   <Icon
                     className={cn(
-                      "h-4.5 w-4.5 shrink-0 transition-transform group-hover:scale-105",
-                      isActive ? "text-white" : "text-slate-400 group-hover:text-white"
+                      "h-4 w-4 shrink-0",
+                      isActive ? "text-sky-400" : "text-slate-400 group-hover:text-white"
                     )}
                   />
 
@@ -141,10 +141,10 @@ export function Sidebar() {
                   {!isCollapsed && item.badge && (
                     <span
                       className={cn(
-                        "rounded px-1.5 py-0.5 text-[10px] font-semibold",
+                        "rounded px-1.5 py-0.5 text-[10px] font-medium tabular-nums",
                         isActive
-                          ? "bg-blue-500 text-white"
-                          : "bg-slate-800 text-blue-400 border border-slate-700"
+                          ? "bg-slate-700 text-sky-300"
+                          : "bg-slate-800 text-slate-300 border border-slate-700"
                       )}
                     >
                       {item.badge}
@@ -152,7 +152,7 @@ export function Sidebar() {
                   )}
 
                   {!isCollapsed && item.isPlaceholder && (
-                    <span className="text-[9px] uppercase tracking-wider text-slate-500 font-mono">
+                    <span className="text-[10px] text-slate-500 font-mono">
                       Soon
                     </span>
                   )}

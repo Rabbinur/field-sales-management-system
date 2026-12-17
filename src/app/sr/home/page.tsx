@@ -63,17 +63,20 @@ export default function SrHomePage() {
 
   return (
     <div className="space-y-4">
-      <div className="bg-gradient-to-br from-slate-900 to-slate-850 p-4 rounded-2xl border border-slate-800 shadow-sm">
+      <div className="bg-slate-900 p-4 rounded-2xl border border-slate-800 shadow-xs">
         <div className="flex items-start justify-between">
           <div>
-            <span className="text-[11px] font-medium text-blue-400 uppercase tracking-wider">
-              Offline-First SR Workspace
-            </span>
-            <h2 className="text-lg font-bold text-white mt-0.5">
-              Hello, {(contextDoc?.srName || user.name).split(" ")[0]}
+            <div className="flex items-center gap-2">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
+              <span className="text-xs font-medium text-slate-300">
+                Offline-first SR workspace
+              </span>
+            </div>
+            <h2 className="text-lg font-semibold text-white mt-1">
+              {contextDoc?.dealershipName || "Assigned Distribution Hub"}
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              {contextDoc?.dealershipName || "Assigned Distribution Hub"}
+              SR: {contextDoc?.srName || user.name}
             </p>
             <p className="text-[10px] text-slate-500 mt-1">
               {lastSyncAt

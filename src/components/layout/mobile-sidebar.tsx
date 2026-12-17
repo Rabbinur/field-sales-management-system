@@ -81,7 +81,7 @@ export function MobileSidebar() {
           {navigationSections.map((section, idx) => (
             <div key={idx} className="space-y-1">
               {section.title && (
-                <h4 className="px-3 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                <h4 className="px-3 text-xs font-medium text-slate-400">
                   {section.title}
                 </h4>
               )}

@@ -51,7 +51,7 @@ export default function SrRoutesPage() {
 
       {beats.length > 0 && (
         <div className="space-y-2">
-          <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+          <div className="text-xs font-medium text-slate-500">
             Active Beats ({beats.length})
           </div>
           <div className="flex flex-col gap-2">
@@ -87,7 +87,7 @@ export default function SrRoutesPage() {
       )}
 
       <div className="space-y-2.5">
-        <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+        <div className="text-xs font-medium text-slate-500">
           Daily Routes ({routes.length})
         </div>
         {routes.length === 0 ? (

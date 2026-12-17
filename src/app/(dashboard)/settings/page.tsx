@@ -16,7 +16,7 @@ export default function SettingsPage() {
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {/* Active Phase 5 ERP Integration Card */}
         <Link href="/settings/erp" className="group">
-          <Card className="border-slate-800 bg-slate-900/60 hover:bg-slate-800/60 transition-all border-l-4 border-l-blue-500 shadow-md">
+          <Card className="border-slate-800 bg-slate-900/60 hover:bg-slate-800/60 transition-colors border-l-4 border-l-sky-500 shadow-xs">
             <CardHeader className="pb-3 flex flex-row items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <div className="p-2 rounded-lg bg-blue-500/10 text-blue-400">

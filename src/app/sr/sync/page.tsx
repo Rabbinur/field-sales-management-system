@@ -108,7 +108,7 @@ export default function SrSyncCenterPage() {
 
       {pendingConflicts.length > 0 && (
         <div className="space-y-2.5">
-          <h3 className="text-xs font-bold text-amber-300 uppercase tracking-wider">
+          <h3 className="text-xs font-medium text-amber-300">
             Conflicts Requiring Review ({pendingConflicts.length})
           </h3>
           {pendingConflicts.map((c) => (
@@ -118,7 +118,7 @@ export default function SrSyncCenterPage() {
       )}
 
       <div className="space-y-2.5">
-        <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+        <h3 className="text-xs font-medium text-slate-400">
           Mutation Queue & History ({mutations.length})
         </h3>
         {mutations.length === 0 ? (

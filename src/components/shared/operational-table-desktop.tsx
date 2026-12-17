@@ -42,7 +42,7 @@ export function OperationalTableDesktop({
   return (
     <div className="hidden md:block overflow-x-auto">
       <table className="w-full text-xs">
-        <thead className="bg-slate-50/80 border-b border-border text-slate-500 uppercase tracking-wider font-semibold">
+        <thead className="bg-slate-50/80 border-b border-border text-slate-600 font-medium">
           <tr>
             <th
               className="py-3 px-4 text-left cursor-pointer select-none hover:bg-slate-100/60 transition-colors group"
