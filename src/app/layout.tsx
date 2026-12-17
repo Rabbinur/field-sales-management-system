@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import StoreProvider from "@/store/provider";
 import { PwaRegistrar } from "@/features/offline/components/pwa-registrar";
+import { Toaster } from "@/components/ui/toaster";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -36,6 +37,7 @@ export default function RootLayout({
         <StoreProvider>
           <PwaRegistrar />
           {children}
+          <Toaster />
         </StoreProvider>
       </body>
     </html>

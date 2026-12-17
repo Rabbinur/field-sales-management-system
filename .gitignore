@@ -33,5 +33,3 @@ next-env.d.ts
 
 config.bat
 
-.env
-.env.*
