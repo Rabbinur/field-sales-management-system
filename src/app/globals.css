@@ -1,43 +1,44 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --color-background: #f8fafc;
-  --color-foreground: #0f172a;
+  --color-background: #ffffff;
+  --color-foreground: #0C1B33;
 
   --color-card: #ffffff;
-  --color-card-foreground: #0f172a;
+  --color-card-foreground: #0C1B33;
 
   --color-popover: #ffffff;
-  --color-popover-foreground: #0f172a;
+  --color-popover-foreground: #0C1B33;
 
-  --color-primary: #2563eb;
+  --color-primary: #0C1B33;
   --color-primary-foreground: #ffffff;
 
-  --color-secondary: #f1f5f9;
-  --color-secondary-foreground: #1e293b;
+  --color-secondary: #E8F0F7;
+  --color-secondary-foreground: #0C1B33;
 
-  --color-muted: #f1f5f9;
-  --color-muted-foreground: #64748b;
+  --color-muted: #E8F0F7;
+  --color-muted-foreground: #475569;
 
-  --color-accent: #eff6ff;
-  --color-accent-foreground: #1d4ed8;
+  --color-accent: #E4FF3A;
+  --color-accent-foreground: #0C1B33;
 
   --color-destructive: #dc2626;
   --color-destructive-foreground: #ffffff;
 
-  --color-border: #e2e8f0;
-  --color-input: #e2e8f0;
-  --color-ring: #2563eb;
+  --color-border: #E8F0F7;
+  --color-input: #E8F0F7;
+  --color-ring: #0C1B33;
 
-  /* Shipday-Inspired Dark Slate Sidebar */
-  --color-sidebar: #0f172a;
-  --color-sidebar-foreground: #f8fafc;
-  --color-sidebar-primary: #2563eb;
-  --color-sidebar-primary-foreground: #ffffff;
-  --color-sidebar-accent: #1e293b;
-  --color-sidebar-accent-foreground: #60a5fa;
-  --color-sidebar-border: #1e293b;
-  --color-sidebar-muted: #64748b;
+  /* Navy + Ice + Neon Yellow Sidebar */
+  --color-sidebar: #0C1B33;
+  --color-sidebar-foreground: #E8F0F7;
+  --color-sidebar-primary: #E4FF3A;
+  --color-sidebar-primary-foreground: #0C1B33;
+  --color-sidebar-accent: #16294a;
+  --color-sidebar-accent-foreground: #E4FF3A;
+  --color-sidebar-border: #1b3157;
+  --color-sidebar-muted: #94a3b8;
 
   /* Semantic Status Tokens */
   --color-status-new: #64748b;
@@ -70,6 +71,7 @@
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
+    color-scheme: light;
     font-feature-settings: "rlig" 1, "calt" 1;
     -webkit-font-smoothing: antialiased;
   }

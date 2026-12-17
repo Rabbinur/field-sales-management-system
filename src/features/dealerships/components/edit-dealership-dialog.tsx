@@ -108,8 +108,8 @@ export function EditDealershipDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-4 backdrop-blur-xs animate-in fade-in duration-150">
-      <div className="relative w-full max-w-2xl rounded-2xl border border-border bg-white shadow-2xl overflow-hidden my-8">
+    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-transparent p-4  animate-in fade-in duration-150">
+      <div className="relative w-full max-w-2xl rounded-2xl border border-border bg-white shadow-[0_20px_50px_rgba(12,27,51,0.18)] overflow-hidden my-8">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-border px-6 py-4 bg-slate-50/75">
           <div className="flex items-center gap-2.5">

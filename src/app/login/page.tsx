@@ -6,15 +6,15 @@ import {
   Mail,
   Eye,
   EyeOff,
-  ShieldCheck,
   AlertCircle,
   Loader2,
-  Building2,
-  ChevronRight,
+  MapPin,
+  ArrowRight,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { useLoginMutation } from "@/redux";
 
 const DEMO_ACCOUNTS = [
@@ -22,29 +22,25 @@ const DEMO_ACCOUNTS = [
     roleLabel: "Super Admin",
     email: "superadmin@field-sales.test",
     password: "SuperAdmin@Secure2026!",
-    badgeVariant: "destructive" as const,
-    scopeDesc: "Infrastructure Diagnostics",
+    scopeDesc: "Infrastructure",
   },
   {
     roleLabel: "Mother Co. Admin",
     email: "motheradmin@field-sales.test",
     password: "MotherAdmin@Secure2026!",
-    badgeVariant: "default" as const,
-    scopeDesc: "Multi-Dealership Scope",
+    scopeDesc: "All Dealerships",
   },
   {
     roleLabel: "Dealership Admin",
     email: "dealershipadmin@field-sales.test",
     password: "DealerAdmin@Secure2026!",
-    badgeVariant: "secondary" as const,
-    scopeDesc: "Dhaka Central (dlr-1)",
+    scopeDesc: "Dhaka Central",
   },
   {
-    roleLabel: "Sales Representative",
+    roleLabel: "Sales Rep (SR)",
     email: "sr@field-sales.test",
     password: "SalesRep@Secure2026!",
-    badgeVariant: "outline" as const,
-    scopeDesc: "Assigned Outlet Territory",
+    scopeDesc: "Field Territory",
   },
 ];
 
@@ -53,6 +49,7 @@ export default function LoginPage() {
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [showPassword, setShowPassword] = React.useState(false);
+  const [showDemoAccounts, setShowDemoAccounts] = React.useState(true);
   const [isLoading, setIsLoading] = React.useState(false);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
 
@@ -75,14 +72,16 @@ export default function LoginPage() {
         return;
       }
 
-      // Successful login -> Redirect to role-appropriate screen
       if (data.user?.role === "SALES_REPRESENTATIVE") {
         window.location.href = "/sr/home";
       } else {
         window.location.href = "/dashboard";
       }
-    } catch (err: any) {
-      setErrorMessage(err?.data?.error || "Authentication failed. Please verify credentials.");
+    } catch (err: unknown) {
+      const msg =
+        (err as { data?: { error?: string } })?.data?.error ||
+        "Authentication failed. Please verify credentials.";
+      setErrorMessage(msg);
       setIsLoading(false);
     }
   };
@@ -94,57 +93,124 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen w-full flex flex-col justify-center items-center bg-slate-50 px-4 py-8 sm:px-6 lg:px-8">
-      {/* Brand Header */}
-      <div className="sm:mx-auto sm:w-full sm:max-w-md mb-6 flex items-center gap-3">
-        <div className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-slate-900 text-sky-400 border border-slate-800 shrink-0">
-          <Building2 className="h-5 w-5" strokeWidth={1.75} />
-        </div>
-        <div>
-          <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
-            <span>Field Sales Operations</span>
+    <div className="min-h-screen w-full grid lg:grid-cols-12 bg-white">
+      {/* Left Visual Panel — Navy #0C1B33 + Ice #E8F0F7 + Neon Yellow #E4FF3A */}
+      <aside className="hidden lg:flex lg:col-span-6 flex-col justify-between bg-[#0C1B33] text-[#E8F0F7] p-10 xl:p-14 border-r border-[#1b3157] relative overflow-hidden">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 opacity-[0.07]"
+          style={{
+            backgroundImage: "radial-gradient(#E8F0F7 1px, transparent 1px)",
+            backgroundSize: "24px 24px",
+          }}
+        />
+
+        {/* Brand */}
+        <div className="relative z-10 flex items-center gap-3">
+          <div className="h-9 w-9 rounded-lg bg-[#E4FF3A] flex items-center justify-center text-[#0C1B33]">
+            <MapPin className="h-4 w-4" strokeWidth={2} />
           </div>
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-            Field Sales Management
+          <span className="text-sm font-semibold tracking-tight text-white">
+            Field Sales
+          </span>
+        </div>
+
+        {/* Center Visual + Short Headline */}
+        <div className="relative z-10 max-w-md space-y-6 my-auto">
+          <div className="rounded-2xl border border-[#1b3157] bg-[#122544] p-6 shadow-xl">
+            <svg
+              viewBox="0 0 360 150"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+              className="w-full h-auto"
+              aria-hidden="true"
+            >
+              <path
+                d="M28 112 C 95 112, 105 42, 178 42 C 250 42, 260 96, 332 34"
+                stroke="#29436e"
+                strokeWidth="2"
+                strokeDasharray="5 5"
+              />
+              <path
+                d="M28 112 C 95 112, 105 42, 178 42"
+                stroke="#E4FF3A"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+              />
+              <circle cx="28" cy="112" r="7" fill="#0C1B33" stroke="#E4FF3A" strokeWidth="2.5" />
+              <circle cx="178" cy="42" r="7" fill="#0C1B33" stroke="#E4FF3A" strokeWidth="2.5" />
+              <circle cx="332" cy="34" r="7" fill="#0C1B33" stroke="#E8F0F7" strokeWidth="2.5" />
+              <text x="16" y="136" fill="#E8F0F7" fontSize="11" fontFamily="system-ui, sans-serif">
+                Territory
+              </text>
+              <text x="155" y="24" fill="#E4FF3A" fontSize="11" fontFamily="system-ui, sans-serif">
+                Order Capture
+              </text>
+              <text x="292" y="18" fill="#E8F0F7" fontSize="11" fontFamily="system-ui, sans-serif">
+                ERP Sync
+              </text>
+            </svg>
+          </div>
+
+          <h1 className="text-2xl xl:text-3xl font-semibold tracking-tight text-white leading-snug">
+            Field orders, synced to central stock
           </h1>
         </div>
-      </div>
 
-      {/* Main Login Card */}
-      <Card className="w-full max-w-md shadow-xs border-slate-200 bg-white rounded-2xl">
-        <CardHeader className="space-y-1 pb-4">
-          <CardTitle className="text-lg font-semibold text-slate-900">
-            Sign in to workspace
-          </CardTitle>
-          <CardDescription className="text-xs text-slate-500">
-            Multi-dealership field sales and order capture console
-          </CardDescription>
-        </CardHeader>
+        {/* Quiet Footer */}
+        <div className="relative z-10 text-xs text-[#E8F0F7]/70">
+          Multi-dealership sales workspace
+        </div>
+      </aside>
 
-        <CardContent className="space-y-4">
+      {/* Right Sign-In Panel — Clean White Background */}
+      <main className="lg:col-span-6 flex flex-col justify-center px-6 py-10 sm:px-10 xl:px-14 bg-white">
+        <div className="w-full max-w-md mx-auto space-y-6">
+          {/* Mobile Brand Header */}
+          <div className="flex items-center gap-3 lg:hidden">
+            <div className="h-10 w-10 rounded-xl bg-slate-900 text-emerald-400 flex items-center justify-center shrink-0">
+              <MapPin className="h-5 w-5" strokeWidth={1.75} />
+            </div>
+            <div>
+              <div className="text-base font-semibold tracking-tight text-slate-900">
+                Field Sales Management
+              </div>
+              <div className="text-xs text-slate-500">Order &amp; collection workspace</div>
+            </div>
+          </div>
+
+          {/* Heading */}
+          <div className="space-y-1.5">
+            <h2 className="text-2xl font-semibold tracking-tight text-slate-900">
+              Sign in to workspace
+            </h2>
+            <p className="text-sm text-slate-500">
+              Enter your work credentials to access your dealership console
+            </p>
+          </div>
+
           {/* Error Alert Banner */}
           {errorMessage && (
             <div
               role="alert"
-              className="flex items-center gap-2 p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs animate-in fade-in duration-200"
+              className="flex items-center gap-2.5 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium"
             >
-              <AlertCircle className="h-4 w-4 shrink-0 text-red-600" />
+              <AlertCircle className="h-4 w-4 shrink-0 text-red-600" strokeWidth={1.75} />
               <span>{errorMessage}</span>
             </div>
           )}
 
+          {/* Login Form */}
           <form onSubmit={handleSubmit} className="space-y-4">
-            {/* Email Field */}
             <div className="space-y-1.5">
-              <label
-                htmlFor="email"
-                className="block text-xs font-semibold text-slate-700"
-              >
-                Work Email Address
+              <label htmlFor="email" className="block text-xs font-medium text-slate-700">
+                Work email address
               </label>
               <div className="relative">
-                <Mail className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                <Mail
+                  className="absolute left-3.5 top-3.5 h-4 w-4 text-slate-400"
+                  strokeWidth={1.75}
+                />
                 <Input
                   id="email"
                   type="email"
@@ -154,23 +220,20 @@ export default function LoginPage() {
                   placeholder="name@company.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="pl-9 text-xs h-9 bg-slate-50 border-slate-200 focus-visible:bg-white"
+                  className="pl-10 h-11 text-sm bg-white border-slate-200 rounded-xl focus-visible:ring-slate-900"
                 />
               </div>
             </div>
 
-            {/* Password Field */}
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <label
-                  htmlFor="password"
-                  className="block text-xs font-semibold text-slate-700"
-                >
-                  Password
-                </label>
-              </div>
+              <label htmlFor="password" className="block text-xs font-medium text-slate-700">
+                Password
+              </label>
               <div className="relative">
-                <Lock className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                <Lock
+                  className="absolute left-3.5 top-3.5 h-4 w-4 text-slate-400"
+                  strokeWidth={1.75}
+                />
                 <Input
                   id="password"
                   type={showPassword ? "text" : "password"}
@@ -180,79 +243,86 @@ export default function LoginPage() {
                   placeholder="••••••••••••"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="pl-9 pr-9 text-xs h-9 bg-slate-50 border-slate-200 focus-visible:bg-white"
+                  className="pl-10 pr-10 h-11 text-sm bg-white border-slate-200 rounded-xl focus-visible:ring-slate-900"
                 />
                 <button
                   type="button"
                   aria-label={showPassword ? "Hide password" : "Show password"}
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600 focus:outline-none"
+                  className="absolute right-3.5 top-3.5 text-slate-400 hover:text-slate-700 focus:outline-none"
                 >
                   {showPassword ? (
-                    <EyeOff className="h-4 w-4" />
+                    <EyeOff className="h-4 w-4" strokeWidth={1.75} />
                   ) : (
-                    <Eye className="h-4 w-4" />
+                    <Eye className="h-4 w-4" strokeWidth={1.75} />
                   )}
                 </button>
               </div>
             </div>
 
-            {/* Submit Button */}
             <Button
               type="submit"
               disabled={isLoading}
-              className="w-full h-11 text-sm font-medium bg-slate-900 hover:bg-slate-800 text-white rounded-xl transition-colors"
+              className="w-full h-11 text-sm font-semibold bg-[#0C1B33] hover:bg-[#16294a] text-white rounded-xl transition-colors flex items-center justify-center gap-2 shadow-sm"
             >
               {isLoading ? (
                 <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Signing in...
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>Signing in...</span>
                 </>
               ) : (
-                "Sign in"
+                <>
+                  <span>Sign in</span>
+                  <ArrowRight className="h-4 w-4" strokeWidth={1.75} />
+                </>
               )}
             </Button>
           </form>
 
-          {/* Development Quick-Select Section */}
-          <div className="pt-4 border-t border-slate-100">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-medium text-slate-600 flex items-center gap-1.5">
-                <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" strokeWidth={1.75} />
-                Test accounts
-              </span>
-            </div>
-            <div className="grid grid-cols-1 gap-1.5">
-              {DEMO_ACCOUNTS.map((acc) => (
-                <button
-                  key={acc.email}
-                  type="button"
-                  onClick={() => handleSelectDemoAccount(acc.email, acc.password)}
-                  className="flex items-center justify-between p-2.5 rounded-lg border border-slate-200 hover:border-slate-300 hover:bg-slate-50 transition-colors text-left group"
-                >
-                  <div className="flex flex-col">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-medium text-slate-800">
-                        {acc.roleLabel}
-                      </span>
-                      <span className="text-[11px] text-slate-400">({acc.scopeDesc})</span>
-                    </div>
-                    <span className="text-[11px] text-slate-500 font-mono">
-                      {acc.email}
-                    </span>
-                  </div>
-                  <ChevronRight className="h-4 w-4 text-slate-400 group-hover:text-slate-700 transition-colors" strokeWidth={1.75} />
-                </button>
-              ))}
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+          {/* Staging / Quick Test Accounts */}
+          <div className="pt-4 border-t border-slate-200">
+            <button
+              type="button"
+              onClick={() => setShowDemoAccounts((v) => !v)}
+              className="w-full flex items-center justify-between text-xs font-medium text-slate-600 hover:text-slate-900 py-1"
+            >
+              <span>Quick-fill staging accounts</span>
+              {showDemoAccounts ? (
+                <ChevronUp className="h-4 w-4 text-slate-400" strokeWidth={1.75} />
+              ) : (
+                <ChevronDown className="h-4 w-4 text-slate-400" strokeWidth={1.75} />
+              )}
+            </button>
 
-      {/* Security Footer Notice */}
-      <footer className="mt-6 text-center text-xs text-slate-500 max-w-sm">
-        Multi-tenant session isolation enabled
-      </footer>
+            {showDemoAccounts && (
+              <div className="mt-2.5 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {DEMO_ACCOUNTS.map((acc) => {
+                  const isSelected = email === acc.email;
+                  return (
+                    <button
+                      key={acc.email}
+                      type="button"
+                      onClick={() => handleSelectDemoAccount(acc.email, acc.password)}
+                      className={`p-2.5 rounded-xl border text-left transition-colors ${
+                        isSelected
+                          ? "border-slate-900 bg-slate-900/5"
+                          : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50"
+                      }`}
+                    >
+                      <div className="text-xs font-medium text-slate-900">{acc.roleLabel}</div>
+                      <div className="text-[11px] text-slate-500 mt-0.5">{acc.scopeDesc}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <p className="text-xs text-slate-400 text-center lg:text-left">
+            Multi-tenant session isolation enabled
+          </p>
+        </div>
+      </main>
     </div>
   );
 }

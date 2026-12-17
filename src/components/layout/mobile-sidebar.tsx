@@ -53,8 +53,8 @@ export function MobileSidebar() {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 md:hidden bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
-      <div className="fixed inset-y-0 left-0 w-72 bg-slate-900 text-slate-300 shadow-2xl flex flex-col animate-in slide-in-from-left duration-200 border-r border-slate-800">
+    <div className="fixed inset-0 z-50 md:hidden bg-transparent animate-in fade-in duration-200">
+      <div className="fixed inset-y-0 left-0 w-72 bg-slate-900 text-slate-300 shadow-[0_20px_50px_rgba(12,27,51,0.18)] flex flex-col animate-in slide-in-from-left duration-200 border-r border-slate-800">
         {/* Header */}
         <div className="flex h-16 items-center justify-between border-b border-slate-800 px-4">
           <div className="flex items-center gap-2.5">

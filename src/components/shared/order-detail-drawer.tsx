@@ -33,9 +33,9 @@ export function OrderDetailDrawer({
   if (!isOpen || !order) return null;
 
   return (
-    <div className="fixed inset-0 z-50 overflow-hidden bg-black/40 backdrop-blur-xs transition-opacity duration-200">
+    <div className="fixed inset-0 z-50 overflow-hidden bg-transparent transition-opacity duration-200">
       <div className="absolute inset-y-0 right-0 flex max-w-full pl-10">
-        <div className="w-screen max-w-xl bg-white shadow-2xl flex flex-col animate-in slide-in-from-right duration-200 border-l border-border">
+        <div className="w-screen max-w-xl bg-white shadow-[0_20px_50px_rgba(12,27,51,0.18)] flex flex-col animate-in slide-in-from-right duration-200 border-l border-border">
           {/* Header */}
           <div className="flex items-center justify-between border-b border-border px-6 py-4 bg-slate-50/75">
             <div>
